@@ -12,6 +12,7 @@ from .model import decision
 
 
 LANGUAGES = ("zh", "en", "fr")
+LANGUAGE_NAMES = ("中文", "English", "Français")
 LABELS = {
     "title": ("随机数随机性检测报告", "Randomness test report", "Rapport de tests d’aléa"),
     "run": ("运行信息", "Run information", "Informations d’exécution"),
@@ -160,27 +161,98 @@ def word_table(doc, headers, records):
             cell.text = str(value)
 
 
-def export(path, db, run_id, status, meta, lang):
+def selected_languages(lang=0, languages=None):
+    values = [lang] if languages is None else list(languages)
+    if not values:
+        raise ValueError("At least one report language is required")
+    selected = []
+    for value in values:
+        if value not in range(len(LANGUAGES)):
+            raise ValueError(f"Unknown report language index: {value}")
+        if value not in selected:
+            selected.append(value)
+    return selected
+
+
+def report_sections(connection, run_id, status, meta, lang):
+    totals, summary = summarize(rows(connection, run_id), meta)
+    statuses = [f"{tr(key, lang)} {totals.get(key, 0)}" for key in ("pass", "fail", "na")]
+    batch_status = "fail" if any(r["state"] == "fail" for r in summary) else "na"
+    if status == "finished" and summary and all(r["state"] == "pass" for r in summary):
+        batch_status = "pass"
+    verdict = f'{tr("summary", lang)} · {tr(batch_status, lang)}'
+    source_rows = [(s["path"], FORMAT_NAMES[s["format"]][lang], s["bits"], s["samples"],
+                    s["dropped"], s["sha256"]) for s in meta["sources"]]
+    settings = [(meta["standards"][key.split(".", 1)[0]], TESTS[key].names[lang])
+                for key in meta["tests"]]
+    labels = lambda keys: [tr(key, lang) for key in keys]
+    detail_headers = labels(DETAIL_KEYS)
+    sections = [
+        ("run", labels(("parameters", "stat")), metadata_rows(meta, status, lang)),
+        ("sources", labels(SOURCE_KEYS), source_rows),
+        ("settings", labels(("standard", "test")), settings),
+        ("summary", labels(SUMMARY_KEYS), list(batch_rows(summary, meta, lang))),
+    ]
+    return statuses, verdict, sections, detail_headers
+
+
+def html_style(multilingual):
+    language_css = """
+.language-nav{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;
+background:#eef3f5;padding:10px 0;margin-bottom:18px;border-bottom:1px solid #d7e4e9}
+.language-nav a{padding:5px 10px;border-radius:4px;background:#dcebec;color:#12354b;text-decoration:none}
+.language-section{padding-top:12px;margin-top:32px;border-top:1px solid #d7e4e9}
+""" if multilingual else ""
+    print_css = """
+.language-nav{display:none}.language-section:not(:first-of-type){page-break-before:always}
+""" if multilingual else ""
+    return f"""<style>
+body{{font:14px system-ui,sans-serif;color:#172f3c;max-width:1480px;margin:28px auto;padding:0 18px}}
+h1{{color:#12354b}}h2{{margin-top:28px;color:#086558}}p{{max-width:90ch}}
+table{{border-collapse:collapse;width:100%;font-size:12px}}
+th,td{{text-align:left;padding:5px 7px;border-bottom:1px solid #d7e4e9;overflow-wrap:anywhere}}
+th{{color:#fff;background:#24536a}}tr:nth-child(even){{background:#f1f6f6}}
+{language_css}
+@media print{{@page{{size:A4 landscape;margin:9mm}}body{{margin:0;padding:0}}
+tr{{break-inside:avoid}}thead{{display:table-header-group}}table{{font-size:8px}}th{{color:#172f3c}}
+{print_css}}}
+</style>"""
+
+
+def html_language_section(stream, connection, run_id, status, meta, lang):
+    statuses, verdict, sections, detail_headers = report_sections(
+        connection, run_id, status, meta, lang)
+    stream.write(f'<section class="language-section" id="{LANGUAGES[lang]}" lang="{LANGUAGES[lang]}">')
+    stream.write(f"<h1>{tr('title', lang)}</h1><h2>{tr('conclusion', lang)}</h2>")
+    stream.write(f"<p><strong>{escape(verdict)}</strong> · {escape(' · '.join(statuses))}</p>")
+    stream.write(f"<p>{tr('batch', lang)}</p><p>{tr('meaning', lang)}</p>")
+    for key, headings, records in sections:
+        stream.write(f"<h2>{tr(key, lang)}</h2>")
+        html_table(stream, headings, records)
+    stream.write(f"<h2>{tr('details', lang)}</h2>")
+    html_table(stream, detail_headers, details(rows(connection, run_id), meta, lang))
+    stream.write("</section>")
+
+
+def word_language_section(document, connection, run_id, status, meta, lang):
+    statuses, verdict, sections, detail_headers = report_sections(
+        connection, run_id, status, meta, lang)
+    document.add_heading(tr("title", lang), 0)
+    document.add_heading(tr("conclusion", lang), 1)
+    document.add_paragraph(verdict + " | " + " · ".join(statuses))
+    document.add_paragraph(tr("batch", lang))
+    for key, headings, records in sections:
+        document.add_heading(tr(key, lang), 1)
+        word_table(document, headings, records)
+    document.add_paragraph(tr("meaning", lang))
+    document.add_paragraph(tr("word_csv", lang))
+    return detail_headers
+
+
+def export(path, db, run_id, status, meta, lang=0, languages=None):
     path = Path(path)
+    selected = selected_languages(lang, languages)
     with closing(connect(db)) as connection:
-        totals, summary = summarize(rows(connection, run_id), meta)
-        statuses = [f"{tr(key, lang)} {totals.get(key, 0)}" for key in ("pass", "fail", "na")]
-        batch_status = "fail" if any(r["state"] == "fail" for r in summary) else "na"
-        if status == "finished" and summary and all(r["state"] == "pass" for r in summary):
-            batch_status = "pass"
-        verdict = f'{tr("summary", lang)} · {tr(batch_status, lang)}'
-        source_rows = [(s["path"], FORMAT_NAMES[s["format"]][lang], s["bits"], s["samples"],
-                        s["dropped"], s["sha256"]) for s in meta["sources"]]
-        settings = [(meta["standards"][key.split(".", 1)[0]], TESTS[key].names[lang])
-                    for key in meta["tests"]]
-        labels = lambda keys: [tr(key, lang) for key in keys]
-        detail_headers = labels(DETAIL_KEYS)
-        sections = [
-            ("run", labels(("parameters", "stat")), metadata_rows(meta, status, lang)),
-            ("sources", labels(SOURCE_KEYS), source_rows),
-            ("settings", labels(("standard", "test")), settings),
-            ("summary", labels(SUMMARY_KEYS), list(batch_rows(summary, meta, lang))),
-        ]
         if path.suffix.lower() == ".docx":
             from docx import Document
             from docx.enum.section import WD_ORIENT
@@ -192,42 +264,37 @@ def export(path, db, run_id, status, meta, lang):
             section.page_width, section.page_height = Cm(29.7), Cm(21)
             section.left_margin = section.right_margin = Cm(1.65)
             document.styles["Normal"].font.size = Pt(9)
-            document.add_heading(tr("title", lang), 0)
-            document.add_heading(tr("conclusion", lang), 1)
-            document.add_paragraph(verdict + " | " + " · ".join(statuses))
-            document.add_paragraph(tr("batch", lang))
-            for key, headings, records in sections:
-                document.add_heading(tr(key, lang), 1)
-                word_table(document, headings, records)
-            document.add_paragraph(tr("meaning", lang))
-            document.add_paragraph(tr("word_csv", lang))
-            csv_path = path.with_suffix(".csv")
-            with csv_path.open("w", encoding="utf-8-sig", newline="") as stream:
-                writer = csv.writer(stream)
-                writer.writerow(detail_headers)
-                writer.writerows(details(rows(connection, run_id), meta, lang))
+            csv_paths = []
+            for index, report_lang in enumerate(selected):
+                if index:
+                    document.add_page_break()
+                detail_headers = word_language_section(
+                    document, connection, run_id, status, meta, report_lang)
+                if len(selected) == 1:
+                    csv_path = path.with_suffix(".csv")
+                else:
+                    csv_path = path.with_name(f"{path.stem}.{LANGUAGES[report_lang]}.csv")
+                with csv_path.open("w", encoding="utf-8-sig", newline="") as stream:
+                    writer = csv.writer(stream)
+                    writer.writerow(detail_headers)
+                    writer.writerows(details(rows(connection, run_id), meta, report_lang))
+                csv_paths.append(csv_path)
             document.save(path)
-            return (path, csv_path)
+            return (path, *csv_paths)
 
         with path.open("w", encoding="utf-8") as stream:
-            stream.write(f'<!doctype html><html lang="{LANGUAGES[lang]}"><meta charset="utf-8">')
-            stream.write(f"<title>{tr('title', lang)}</title>")
-            stream.write("""<style>
-body{font:14px system-ui,sans-serif;color:#172f3c;max-width:1480px;margin:28px auto;padding:0 18px}
-h1{color:#12354b}h2{margin-top:28px;color:#086558}p{max-width:90ch}
-table{border-collapse:collapse;width:100%;font-size:12px}
-th,td{text-align:left;padding:5px 7px;border-bottom:1px solid #d7e4e9;overflow-wrap:anywhere}
-th{color:#fff;background:#24536a}tr:nth-child(even){background:#f1f6f6}
-@media print{@page{size:A4 landscape;margin:9mm}body{margin:0;padding:0}
-tr{break-inside:avoid}thead{display:table-header-group}table{font-size:8px}th{color:#172f3c}}
-</style><body>""")
-            stream.write(f"<h1>{tr('title', lang)}</h1><h2>{tr('conclusion', lang)}</h2>")
-            stream.write(f"<p><strong>{escape(verdict)}</strong> · {escape(' · '.join(statuses))}</p>")
-            stream.write(f"<p>{tr('batch', lang)}</p><p>{tr('meaning', lang)}</p>")
-            for key, headings, records in sections:
-                stream.write(f"<h2>{tr(key, lang)}</h2>")
-                html_table(stream, headings, records)
-            stream.write(f"<h2>{tr('details', lang)}</h2>")
-            html_table(stream, detail_headers, details(rows(connection, run_id), meta, lang))
+            multilingual = len(selected) > 1
+            stream.write(f'<!doctype html><html lang="{LANGUAGES[selected[0]]}"><meta charset="utf-8">')
+            stream.write(f"<title>{tr('title', selected[0])}</title>")
+            stream.write(html_style(multilingual) + "<body>")
+            if multilingual:
+                stream.write('<nav class="language-nav">')
+                for report_lang in selected:
+                    stream.write(
+                        f'<a href="#{LANGUAGES[report_lang]}">{LANGUAGE_NAMES[report_lang]}</a>')
+                stream.write("</nav>")
+            for report_lang in selected:
+                html_language_section(
+                    stream, connection, run_id, status, meta, report_lang)
             stream.write("</body></html>")
         return (path,)

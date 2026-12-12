@@ -13,6 +13,7 @@ from .engine import DB, Run, connect, rows, summarize
 from .i18n import LANGUAGE_NAMES, localize_error, text
 from .model import decision
 from .report import export, fmt, note, tr
+from .resources import resource_path
 
 
 BG = "#eef3f5"
@@ -36,6 +37,7 @@ class App:
         self.root.geometry("1220x830")
         self.root.minsize(970, 690)
         self.root.configure(background=BG)
+        self.window_icon, self.header_icon = self.load_icons()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.events = SimpleQueue()
         self.files = []
@@ -87,10 +89,24 @@ class App:
         self.format_box.configure(values=self.format_values())
         self.mode.set(self.format_name(code))
 
+    def set_language(self, name):
+        self.language.set(name)
+        self.change_language()
+
+    def refresh_language_buttons(self):
+        for name, button in self.language_buttons.items():
+            active = name == self.language.get()
+            button.configure(
+                background=TEAL if active else "#173b50",
+                foreground="white" if active else "#c5dcda",
+                activebackground="#056657" if active else "#24536a",
+                activeforeground="white")
+
     def retranslate(self):
         self.root.title(self.t("app_title"))
         self.title_label.configure(text=self.t("app_title"))
-        self.stage_label.configure(text=f'{self.t("stage")}  /  v{VERSION}')
+        self.stage_label.configure(text=f"v{VERSION}")
+        self.refresh_language_buttons()
         for widget, key in self.translatable_widgets:
             widget.configure(text=self.t(key))
         for notebook, tabs in self.standard_tabs:
@@ -119,6 +135,23 @@ class App:
             self.status.set(self.t("status_ready"))
             self.totals.configure(text=self.t("waiting"))
 
+    def load_icons(self):
+        window_icon = None
+        header_icon = None
+        png_path = resource_path("icon.png")
+        ico_path = resource_path("RandomnessLab.ico")
+        try:
+            if ico_path.is_file():
+                self.root.iconbitmap(default=str(ico_path))
+            if png_path.is_file():
+                window_icon = tk.PhotoImage(file=str(png_path))
+                self.root.iconphoto(True, window_icon)
+                factor = max(1, window_icon.width() // 36)
+                header_icon = window_icon.subsample(factor, factor)
+        except tk.TclError:
+            pass
+        return window_icon, header_icon
+
     def configure_style(self):
         style = ttk.Style()
         style.theme_use("clam")
@@ -146,11 +179,21 @@ class App:
     def layout(self):
         masthead = tk.Frame(self.root, bg=DARK, padx=24, pady=16)
         masthead.pack(fill="x")
-        self.language_selector = ttk.Combobox(
-            masthead, textvariable=self.language, values=LANGUAGE_NAMES,
-            state="readonly", width=10)
+        if self.header_icon is not None:
+            tk.Label(masthead, image=self.header_icon, bg=DARK, borderwidth=0).pack(
+                side="left", padx=(0, 12))
+        self.language_selector = tk.Frame(
+            masthead, bg="#173b50", padx=3, pady=3,
+            highlightbackground="#2c6072", highlightthickness=1)
         self.language_selector.pack(side="left", padx=(0, 18))
-        self.language_selector.bind("<<ComboboxSelected>>", self.change_language)
+        self.language_buttons = {}
+        for name in LANGUAGE_NAMES:
+            button = tk.Button(
+                self.language_selector, text=name, command=lambda value=name: self.set_language(value),
+                relief="flat", borderwidth=0, padx=10, pady=4, cursor="hand2",
+                font=("Microsoft YaHei UI", 9, "bold"))
+            button.pack(side="left", padx=1)
+            self.language_buttons[name] = button
         self.title_label = tk.Label(masthead, bg=DARK, fg="white",
                                     font=("Microsoft YaHei UI", 22, "bold"))
         self.title_label.pack(side="left")
@@ -583,8 +626,68 @@ class App:
                 self.insert(self.detail, idx, status, values)
                 idx += 1
 
+    def choose_report_languages(self):
+        result = {"languages": None}
+        dialog = tk.Toplevel(self.root)
+        dialog.title(self.t("export_language_title"))
+        dialog.configure(background=BG)
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+
+        card = ttk.Frame(dialog, style="Card.TFrame", padding=(20, 16))
+        card.pack(fill="both", expand=True, padx=14, pady=14)
+        ttk.Label(
+            card, text=self.t("export_language_title"), style="Section.TLabel").pack(anchor="w")
+        ttk.Label(
+            card, text=self.t("export_language_hint"), style="Card.TLabel",
+            wraplength=480, justify="left").pack(anchor="w", pady=(8, 12))
+
+        variables = []
+        options = ttk.Frame(card, style="Card.TFrame")
+        options.pack(fill="x")
+        for index, name in enumerate(LANGUAGE_NAMES):
+            variable = tk.BooleanVar(value=index == self.lang_index)
+            check = ttk.Checkbutton(
+                options, text=name, variable=variable, style="Card.TCheckbutton")
+            check.pack(side="left", padx=(0, 16))
+            variables.append(variable)
+
+        buttons = ttk.Frame(card, style="Card.TFrame")
+        buttons.pack(fill="x", pady=(16, 0))
+
+        def cancel():
+            dialog.destroy()
+
+        def submit():
+            selected = [index for index, variable in enumerate(variables) if variable.get()]
+            if not selected:
+                messagebox.showerror(
+                    self.t("export_language_title"), self.t("export_language_required"),
+                    parent=dialog)
+                return
+            result["languages"] = selected
+            dialog.destroy()
+
+        ttk.Button(buttons, text=self.t("cancel"), command=cancel).pack(side="right")
+        ttk.Button(
+            buttons, text=self.t("next"), command=submit,
+            style="Primary.TButton").pack(side="right", padx=(0, 7))
+        dialog.bind("<Escape>", lambda _event: cancel())
+        dialog.bind("<Return>", lambda _event: submit())
+        dialog.protocol("WM_DELETE_WINDOW", cancel)
+        dialog.update_idletasks()
+        x = self.root.winfo_rootx() + max(0, (self.root.winfo_width() - dialog.winfo_reqwidth()) // 2)
+        y = self.root.winfo_rooty() + max(0, (self.root.winfo_height() - dialog.winfo_reqheight()) // 2)
+        dialog.geometry(f"+{x}+{y}")
+        dialog.grab_set()
+        dialog.focus_set()
+        self.root.wait_window(dialog)
+        return result["languages"]
+
     def export(self):
-        lang = self.lang_index
+        languages = self.choose_report_languages()
+        if not languages:
+            return
         filename = filedialog.asksaveasfilename(
             title=self.t("export_dialog_title"), initialfile="Randomness-Report",
             defaultextension=".html",
@@ -595,11 +698,13 @@ class App:
             self.export_button.state(["disabled"])
             self.start_button.state(["disabled"])
             self.status.set(self.t("status_generating"))
-            Thread(target=self.write_report, args=(filename, run_id, status, meta, lang), daemon=True).start()
+            Thread(target=self.write_report,
+                   args=(filename, run_id, status, meta, languages), daemon=True).start()
 
-    def write_report(self, filename, run_id, status, meta, lang):
+    def write_report(self, filename, run_id, status, meta, languages):
         try:
-            self.emit("exported", export(filename, DB, run_id, status, meta, lang))
+            self.emit("exported", export(
+                filename, DB, run_id, status, meta, languages=languages))
         except Exception as error:
             self.emit("export_error", str(error))
 

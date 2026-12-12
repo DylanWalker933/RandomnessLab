@@ -16,6 +16,7 @@ def main(arguments):
     parser.add_argument("--format", choices=FORMATS, default="auto")
     parser.add_argument("--standard", choices=(*STANDARDS, "all"), default="nist")
     parser.add_argument("--language", choices=LANGUAGES, default="zh")
+    parser.add_argument("--languages", help="Comma-separated report languages, e.g. zh,en,fr")
     parser.add_argument("--bits", type=int, default=1_000_000)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--keep-tail", action="store_true")
@@ -24,6 +25,13 @@ def main(arguments):
         parser.error("--bits must be 1–20,000,000 and --workers must be 1–16")
     if args.output.suffix.lower() not in {".html", ".docx"}:
         parser.error("--output must end in .html or .docx")
+    if args.languages:
+        report_languages = [item.strip() for item in args.languages.split(",") if item.strip()]
+        if not report_languages or any(item not in LANGUAGES for item in report_languages):
+            parser.error("--languages must be a comma-separated subset of zh,en,fr")
+        language_indices = [LANGUAGES.index(item) for item in report_languages]
+    else:
+        language_indices = [LANGUAGES.index(args.language)]
     tests = [key for key in TESTS if args.standard == "all" or key.startswith(args.standard + ".")]
     run = Run([(str(path.resolve()), args.format) for path in args.files],
               tests, args.bits, args.keep_tail, 0.01, args.workers, False)
@@ -33,6 +41,6 @@ def main(arguments):
             status, metadata = value
             if status != "finished":
                 raise RuntimeError(metadata.get("error", status))
-            export(args.output, DB, run.id, status, metadata, LANGUAGES.index(args.language))
+            export(args.output, DB, run.id, status, metadata, languages=language_indices)
 
     run.execute(emit)

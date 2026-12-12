@@ -12,7 +12,8 @@ from rnglab.catalog import TESTS
 from rnglab.engine import Run, connect, rows, summarize
 from rnglab.i18n import LANGUAGE_NAMES, UI_TEXT, localize_error
 from rnglab.inputs import load, prepare, snapshot
-from rnglab.report import export
+from rnglab.report import export, selected_languages
+from rnglab.resources import resource_path
 
 
 class I18nTest(unittest.TestCase):
@@ -27,6 +28,11 @@ class I18nTest(unittest.TestCase):
         self.assertEqual(
             localize_error("sample.bin：文件没有可检测的比特", 1),
             "sample.bin: The file contains no testable bits")
+        self.assertEqual(selected_languages(languages=[2, 0, 2]), [2, 0])
+
+    def test_icon_resources_are_present(self):
+        self.assertTrue(resource_path("icon.png").is_file())
+        self.assertTrue(resource_path("RandomnessLab.ico").is_file())
 
 
 class InputsTest(unittest.TestCase):
@@ -123,6 +129,17 @@ class EngineTest(unittest.TestCase):
             docx, csv = export(root / "report.docx", db, run.id, status, meta, 2)
             self.assertTrue(docx.is_file())
             self.assertIn("Valeur p", csv.read_text(encoding="utf-8-sig"))
+            multilingual = root / "report-multilingual.html"
+            export(multilingual, db, run.id, status, meta, languages=[0, 2])
+            html = multilingual.read_text(encoding="utf-8")
+            self.assertIn("随机数随机性检测报告", html)
+            self.assertIn("Rapport de tests d’aléa", html)
+            self.assertIn('href="#fr"', html)
+            outputs = export(
+                root / "report-multilingual.docx", db, run.id, status, meta,
+                languages=[0, 1, 2])
+            self.assertEqual(len(outputs), 4)
+            self.assertTrue(all(path.is_file() for path in outputs))
 
             repeat = Run(files, tests, 1024, False, 0.5, 2, False, db)
             repeat.execute(emit)

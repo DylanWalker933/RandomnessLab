@@ -1,13 +1,13 @@
 # 工作区与版本隔离
 
-当前开发版本：`v1.0.2`。已发布快照：`v1.0.0`。
+当前开发版本：`v1.1.0`。
 
 ## 目录职责
 
 - 根目录：Git 主工作树，对应 `main` 分支，用于当前开发。源码、测试和项目级配置保留在这里。
-- `versions/`：独立版本工作树。已有 `versions/v1.0.0`，它是从标签 `v1.0.0` 检出的只读快照，不再直接修改。
+- `versions/`：独立版本工作树。`versions/v1.0.0` 是发布的只读快照，`versions/v1.0.2` 和 `versions/v1.1.0` 使用各自的发布分支。
 - `shared/`：跨版本共享资料。`docs/` 放项目文档，`samples/` 放演示输入。
-- `artifacts/`：按版本隔离的构建产物。`v1.0.0` 保存已有 EXE、ZIP、PyInstaller 中间文件和 SPEC。
+- `artifacts/`：按版本隔离的构建产物，保存各版本的 EXE、ZIP、PyInstaller 中间文件和 SPEC。
 - `tools/`：工作区维护脚本。
 
 `versions/`、`artifacts/` 和 `shared/` 中的资料不进入源码提交。版本源码由 Git 工作树和标签管理。

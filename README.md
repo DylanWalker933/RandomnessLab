@@ -1,6 +1,6 @@
 # 随机数随机性检测平台 · 阶段一
 
-在 Windows x64 上解压便携 ZIP 后，双击 `RandomnessLab.exe`。页面左上角可切换中文、English 和 Français，界面、检测项名称与导出报告语言会同步切换。文件导入、样本切分和报表导出见 `快速开始.txt`。本地构建按版本生成 `artifacts/v<版本>/dist/RandomnessLab-v<版本>.zip`，不同版本的构建产物互不覆盖。
+在 Windows x64 上解压便携 ZIP 后，双击 `RandomnessLab.exe`。页面左上角可切换中文、English 和 Français，界面与检测项名称会同步切换。导出报告时可独立勾选一个、两个或全部三个语种，生成单语种或多语种完整报告。文件导入、样本切分和报表导出见 `快速开始.txt`。本地构建按版本生成 `artifacts/v<版本>/dist/RandomnessLab-v<版本>.zip`，不同版本的构建产物互不覆盖。
 
 ## GitHub 发布约定
 
@@ -32,6 +32,8 @@ PowerShell 批量运行示例
 ```powershell
 Start-Process -FilePath .\RandomnessLab.exe -Wait -ArgumentList '--batch input.bin --standard all --language zh --output report.html'
 ```
+
+批量入口可使用 `--languages zh,en,fr` 指定一个或多个报告语种。
 
 ## 参考资料
 
