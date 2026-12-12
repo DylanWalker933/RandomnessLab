@@ -1,0 +1,38 @@
+"""Batch entry point for repeatable verification and scripted use."""
+
+import argparse
+from pathlib import Path
+
+from .catalog import STANDARDS, TESTS
+from .engine import DB, Run
+from .inputs import FORMATS
+from .report import LANGUAGES, export
+
+
+def main(arguments):
+    parser = argparse.ArgumentParser(prog="RandomnessLab --batch")
+    parser.add_argument("files", nargs="+", type=Path)
+    parser.add_argument("--output", required=True, type=Path, help="Report path (.html or .docx)")
+    parser.add_argument("--format", choices=FORMATS, default="auto")
+    parser.add_argument("--standard", choices=(*STANDARDS, "all"), default="nist")
+    parser.add_argument("--language", choices=LANGUAGES, default="zh")
+    parser.add_argument("--bits", type=int, default=1_000_000)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--keep-tail", action="store_true")
+    args = parser.parse_args(arguments)
+    if not 1 <= args.bits <= 20_000_000 or not 1 <= args.workers <= 16:
+        parser.error("--bits must be 1–20,000,000 and --workers must be 1–16")
+    if args.output.suffix.lower() not in {".html", ".docx"}:
+        parser.error("--output must end in .html or .docx")
+    tests = [key for key in TESTS if args.standard == "all" or key.startswith(args.standard + ".")]
+    run = Run([(str(path.resolve()), args.format) for path in args.files],
+              tests, args.bits, args.keep_tail, 0.01, args.workers, False)
+
+    def emit(event, value):
+        if event == "finish":
+            status, metadata = value
+            if status != "finished":
+                raise RuntimeError(metadata.get("error", status))
+            export(args.output, DB, run.id, status, metadata, LANGUAGES.index(args.language))
+
+    run.execute(emit)
