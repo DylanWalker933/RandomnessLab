@@ -3,6 +3,9 @@ import {getCurrentWebview} from '@tauri-apps/api/webview'
 import {open} from '@tauri-apps/plugin-dialog'
 import {ask,connect,error,lang} from './api'
 export const words:Record<string,string[]>={
+ distribution:['P 值分布','P-value distribution','Distribution des valeurs p'],scatter:['P 值散点 · 前 4,000 个','P-values · first 4,000','Valeurs p · 4 000 premières'],compare:['数据集对比','Compare datasets','Comparaison des jeux'],heat:['检测热力图 · 前 100 个样本','Heatmap · first 100 samples','Carte · 100 premiers échantillons'],
+ search:['搜索检测项或子项','Search tests or subtests','Chercher un test ou sous-test'],onlyFail:['仅未通过','Failures only','Échecs uniquement'],metricRate:['子项通过率','Subtest pass rate','Taux de réussite des sous-tests'],
+ previous:['上一页','Previous','Précédent'],following:['下一页','Next','Suivant'],
  folder:['导入文件夹','Import folder','Importer un dossier'],group:['分组','Group','Groupe'],memo:['备注','Notes','Notes'],inspect:['预览','Inspect','Aperçu'],duplicate:['重复内容','Duplicate','Doublon'],
  drop:['拖入文件或文件夹，或点击导入文件','Drop files or folders, or click Add files','Déposez des fichiers ou dossiers ou cliquez sur Ajouter des fichiers'],
  config:['检测参数','Parameters','Paramètres'],duration:['用时','Elapsed','Durée'],eta:['预计剩余','Remaining','Temps restant'],cachedCount:['缓存命中','Cache hits','En cache'],remove:['移出列表','Remove from list','Retirer de la liste'],
@@ -47,7 +50,7 @@ export async function init(){
    if(event==='progress')[progress.done,progress.cached]=v
    if(event==='test')[progress.sample,progress.item]=v
    if(event==='offline'){ready.value=false;busy.value=false;error.value='Engine offline'}
-   if(event==='finish'){busy.value=false;last.value=v;if(v[1]==='error')error.value=v[2].error}
+   if(event==='finish'){busy.value=false;last.value=v;if(v[1]==='error')error.value=v[2].error;else if(v[2].completed)page.value='analysis'}
  })
  catalog.value=await ask('hello');ready.value=true
  const prefix='lab-'+catalog.value.version

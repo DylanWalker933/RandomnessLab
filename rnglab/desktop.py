@@ -1,11 +1,14 @@
 import json
 import sys
+from contextlib import closing
+from collections import Counter, defaultdict
 from tempfile import TemporaryDirectory
 from threading import Lock, Thread
 from pathlib import Path
 
 from .catalog import VERSION, STANDARDS, TESTS
-from .engine import DB, Run, encode
+from .engine import DB, Run, encode, connect, summarize, rows
+from .model import decision
 from .inputs import FORMATS, snapshot, file_format
 from .i18n import UI_TEXT, localize_error
 from .report import LABELS
@@ -25,7 +28,71 @@ def inspect_file(path, mode):
                     binary=''.join(f'{b:08b}' for b in prefix)[:length])
 
 
+def results(connection, run_id, meta, req):
+    source_id = req.get('source', 0)
+    by_file = defaultdict(Counter)
+    by_test = defaultdict(Counter)
+    histogram = [0] * 10
+    points, matrix, sample_ids = [], [], []
+    test_filter = req.get('test', '')
+
+    def collect():
+        for sample, tests in rows(connection, run_id):
+            file_id = sample['file_id']
+            selected = not source_id or file_id == source_id
+            current, cells = {}, []
+            for key, outcome in tests.items():
+                if test_filter and key != test_filter:
+                    continue
+                current[key] = outcome
+                alpha = .01 if key.startswith('gm.') else meta['alpha']
+                states = set()
+                for metric in outcome['metrics']:
+                    state = decision(metric, alpha)
+                    by_file[file_id][state] += 1
+                    if not selected:
+                        continue
+                    by_test[key][state] += 1
+                    states.add(state)
+                    p = metric['p']
+                    if p is not None:
+                        histogram[min(9, int(10*p))] += 1
+                        if len(points) < 4000:
+                            points.append([sample['id'], p, key, metric['key']])
+                if selected and len(matrix) < 100:
+                    cells.append('fail' if 'fail' in states else 'na' if 'na' in states else 'pass')
+            if selected:
+                if len(matrix) < 100:
+                    matrix.append(cells)
+                sample_ids.append(sample['id'])
+                yield sample, current
+
+    totals, summary = summarize(collect(), meta)
+    return dict(totals=totals, summary=summary, histogram=histogram, matrix=matrix,
+                byFile=by_file, byTest=by_test, points=points, ids=sample_ids)
+
+
+def run_query(op, req, db):
+    with closing(connect(db)) as connection:
+        run_id = req['run']
+        status, raw = connection.execute('SELECT status,meta FROM runs WHERE id=?', (run_id,)).fetchone()
+        meta = json.loads(raw)
+        if op == 'results':
+            return results(connection, run_id, meta, req)
+        if op == 'sample':
+            record, outcomes = connection.execute('SELECT meta,tests FROM samples WHERE run=? AND sample=?',
+                                                  (run_id, req['sample'])).fetchone()
+            details = []
+            for key, outcome in json.loads(outcomes).items():
+                alpha = .01 if key.startswith('gm.') else meta['alpha']
+                for metric in outcome['metrics']:
+                    details.append(dict(**metric, test=key, params=outcome['parameters'], state=decision(metric, alpha)))
+            return dict(record=json.loads(record), details=details)
+
+
 def query(op, req, db):
+    if op in ('results', 'sample'):
+        return run_query(op, req, db)
     if op == 'inspect':
         return inspect_file(req['path'], req['format'])
     if op == 'files':
