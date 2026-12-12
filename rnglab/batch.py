@@ -27,7 +27,7 @@ def main(arguments):
     output_format = args.report_format
     if not output_format:
         output_format = {
-            ".html": "html", ".pdf": "pdf", ".docx": "docx",
+            ".html": "html", ".pdf": "pdf", ".docx": "docx", ".csv": "csv",
         }.get(args.output.suffix.lower())
     if not output_format:
         parser.error("--output must end in .html, .pdf or .docx, or use --report-format")

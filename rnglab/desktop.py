@@ -69,7 +69,7 @@ def results(connection, run_id, meta, req):
 
     totals, summary = summarize(collect(), meta)
     return dict(totals=totals, summary=summary, histogram=histogram, matrix=matrix,
-                byFile=by_file, byTest=by_test, points=points, ids=sample_ids)
+                byFile=by_file, byTest=by_test, testOrder=list(by_test), points=points, ids=sample_ids)
 
 
 def run_query(op, req, db):
@@ -151,7 +151,7 @@ def make_run(req, db):
     if not files or not tests or any(test not in TESTS for test in tests):
         raise ValueError(UI_TEXT['error_need_input'][req.get('lang', 0)])
     length, workers, alpha = req['length'], req['workers'], req['alpha']
-    if not (type(length) is int and 1 <= length <= 20_000_000 and type(workers) is int
+    if not (type(alpha) in (float, int) and type(length) is int and 1 <= length <= 20_000_000 and type(workers) is int
             and 1 <= workers <= 16 and 0 < alpha < 1 and all(f in FORMATS for _, f in files)):
         raise ValueError(UI_TEXT['error_params'][req.get('lang', 0)])
     return Run(files, tests, length, req['keep_tail'], alpha, workers, req['preview'], db)

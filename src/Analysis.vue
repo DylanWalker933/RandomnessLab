@@ -15,7 +15,7 @@ watch([last,source,test],async()=>{
 watch([r,idx],async()=>{const id=r.value?.ids[idx.value];if(id){const val=await ask('sample',{run:last.value[0],sample:id});if(id===r.value?.ids[idx.value])sample.value=val}})
 const pct=(n:number,total:number)=>total?Number((100*n/total).toFixed(2)):null
 const rate=(x:any)=>pct(x?.pass||0,(x?.pass||0)+(x?.fail||0))
-const tests=computed(()=>Object.keys(r.value.byTest))
+const tests=computed<string[]>(()=>r.value.testOrder)
 const headers=computed(()=>detail.value?['test','part','stat','p','state','params_note']:['test','part','length','passed','valid','missing','rate','minimum','uniformity','state'])
 const table=computed(()=>{
  const data:any[]=detail.value?(sample.value?.details||[]):(r.value?.summary||[])
