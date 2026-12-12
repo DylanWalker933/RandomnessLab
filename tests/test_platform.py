@@ -131,8 +131,8 @@ class EngineTest(unittest.TestCase):
             self.assertIn("Valeur p", csv.read_text(encoding="utf-8-sig"))
             from docx import Document
             page = Document(docx).sections[0]
-            self.assertAlmostEqual(page.page_width.mm, 297, places=1)
-            self.assertAlmostEqual(page.page_height.mm, 210, places=1)
+            self.assertAlmostEqual(page.page_width.mm, 210, places=1)
+            self.assertAlmostEqual(page.page_height.mm, 297, places=1)
             multilingual = root / "report-multilingual.html"
             export(multilingual, db, run.id, status, meta, languages=[0, 2])
             html = multilingual.read_text(encoding="utf-8")
