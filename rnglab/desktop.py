@@ -14,6 +14,28 @@ from .i18n import UI_TEXT, localize_error
 from .report import LABELS, dataset_ranges, export_report
 
 
+class SystemLoad:
+    previous = None
+
+    def __call__(self):
+        import ctypes as c
+        kernel = c.windll.kernel32
+        idle, system, user = (c.c_ulonglong() for _ in range(3))
+        memory = (c.c_uint32 * 16)()
+        memory[0] = c.sizeof(memory)
+        if not kernel.GetSystemTimes(c.byref(idle), c.byref(system), c.byref(user)) or not kernel.GlobalMemoryStatusEx(memory):
+            return None
+        total = system.value + user.value
+        cpu = None
+        if self.previous and total > self.previous[0]:
+            cpu = round(100 * (1 - (idle.value - self.previous[1]) / (total - self.previous[0])))
+        self.previous = total, idle.value
+        return dict(cpu=cpu, ram=memory[1])
+
+
+system_load = SystemLoad()
+
+
 def inspect_file(path, mode):
     if mode not in FORMATS:
         raise ValueError(mode)
@@ -97,7 +119,7 @@ def run_query(op, req, db):
                     path = Path(directory) / 'preview.html'
                     meta['include_details'] = False
                     export_report(path, db, run_id, status, meta, req['languages'], 'html')
-                    return path.read_text(encoding='utf8')
+                    return path.read_text(encoding='utf8').partition('<script>')[0] + '</body></html>'
             with TemporaryDirectory() as directory:
                 import shutil
                 filename = Path(req['path'])
@@ -124,6 +146,8 @@ def run_query(op, req, db):
 
 
 def query(op, req, db):
+    if op == 'system':
+        return system_load()
     if op in ('results', 'sample', 'history', 'export', 'preview'):
         return run_query(op, req, db)
     if op == 'inspect':
@@ -139,7 +163,7 @@ def query(op, req, db):
                                       format=req.get('format', 'auto'), group='', memo='', selected=True))
         return files
     if op == 'hello':
-        return dict(version=VERSION, tests={k: t.names for k, t in TESTS.items()},
+        return dict(version=VERSION, db=str(db), order=list(TESTS), tests={k: t.names for k, t in TESTS.items()},
                     standards={k: s.title for k, s in STANDARDS.items()},
                     labels={**LABELS, **UI_TEXT})
     raise ValueError('Unknown command')
@@ -193,10 +217,12 @@ def serve(db=DB):
             sys.stdout.buffer.write((encode(dict(event=event, value=value)) + '\n').encode())
             sys.stdout.buffer.flush()
 
-    def execute(run):
+    def execute(run, lang):
         try:
             def forward(event, value):
                 if event == 'finish':
+                    if value[1].get('error'):
+                        value[1]['error'] = localize_error(value[1]['error'], lang)
                     value = [run.id, *value]
                 elif event == 'prepared':
                     value //= len(run.selected)
@@ -215,7 +241,7 @@ def serve(db=DB):
                     if worker and worker.is_alive():
                         raise ValueError('Busy')
                     active = make_run(req, db)
-                    worker = Thread(target=execute, args=(active,))
+                    worker = Thread(target=execute, args=(active, req.get('lang', 0)))
                     worker.start()
                     value = active.id
                 elif op in ('pause', 'resume', 'stop') and active:

@@ -1,29 +1,13 @@
-随机数随机性检测平台 v1.1.2 · Windows x64
+RandomnessLab 2.0.0  |  Windows x64
 
-1. 解压 ZIP，将 RandomnessLab.exe 复制到任意可用的本地目录。
-   页面左上角可切换中文、English 或 Français；界面和检测项名称会同步切换。
-2. 双击 RandomnessLab.exe。首次启动需要解包依赖，窗口可能稍后出现。
-   程序离线运行，Python 和统计库已随 EXE 打包。
-3. 导入一个或多个文件，再设置输入格式和每段比特数（默认 1,000,000）。
-   自动模式按扩展名识别：.txt/.bits/.ascii/.01 为 01 文本，.hex/.hexdump
-   为纯十六进制文本，其他扩展名按原始二进制读取。原始字节按高位到低位读取。
-   每个文件独立切分。短样本可缩短切分长度，或勾选“保留不足一段的尾部”。
-4. 切换 NIST、国密和德国 BSI 页签勾选项目，勾选状态可跨页签保留。
-   可运行前 10 个样本预检。暂停后，已经派发的样本会完成并保存；点继续恢复。
-   “结束任务”保留此前已提交的结果。重复运行同样数据和算法会复用统计结果。
-5. “批量汇总”按样本长度和子项汇总，“逐样本明细”列出每个统计量和 P 值。
-   “不可判定”表示有效数据不足或统计前提未满足。
-6. 导出报告时可独立勾选中文、English 或 Français，支持单语种、任意两语种或三语种完整报告。
-   多语种 Word 报告按语种分节，并为每个语种生成独立明细 CSV。
-   输出格式可选 HTML、PDF、HTML + PDF 或 Word 摘要 + CSV。
-   PDF 和 Word 均固定为纵向 A4 页面（210 × 297 mm）。
-   HTML/PDF 左侧提供检测概览、内容目录和中英法跳转；表格可独立横向滚动。
-   多个输入文件会分别显示批量结果和逐样本明细，未通过检测使用低饱和度标记。
-   HTML 可在浏览器查看，使用“打印 → 另存为 PDF”可保存 PDF。
-   报告含输入路径、文件与样本 SHA-256，向他人转发报告前可核对其中的路径信息。
+完整解压便携包后运行 RandomnessLab.exe，保留旁边的 engine 文件夹。也可以使用安装程序。需要 Microsoft Edge WebView2 运行时，无需另装 Python 或 Rust。生成 PDF 需要 Edge 或 Chrome。
 
-默认单样本显著性水平为 0.01。国密固定为 0.01。NIST 的批量均匀性阈值为 0.0001。
-BSI 页签对应 AIS 20/31 v2.35 草案的原始随机数黑盒、内部随机数黑盒和 Coron 熵统计。
-黑盒项按固定阈值判定，P 值一栏显示“—”。设备认证还需结合采样条件和噪声源模型。
-结果与缓存存放在当前 Windows 用户的 %LOCALAPPDATA%\RandomnessLab 下。
-本软件面向项目实验。统计通过只表示所选检验在所给数据上未拒绝相应假设。
+1. 在左上角选择中文、英语或法语。等待左下角显示引擎就绪。
+2. 将文件拖入窗口，或在“数据集管理”中导入。文件夹导入会读取该目录下的所有普通文件。可以移除说明文件或取消勾选。预览时会读取文件并计算 SHA-256。
+3. 在“随机性检测”中选择检测项和切分参数。默认每个样本 1,000,000 比特。不足一段时可调整长度或保留尾部。暂停会停止派发新样本，已运行的样本会继续计算。
+4. 检测结束后查看图表和明细。子项通过率不等于批量判定。样本不足时批量结果可为不可判定。
+5. 在“历史记录”中查找和对比任务。“复用设置”需要原始文件仍在原路径。重新浏览和导出历史结果无需原始文件。
+6. 在“报告中心”独立选择数据集、语种和格式。摘要预览省略逐样本明细。选择 Word 的逐样本明细会额外输出 CSV。多语 CSV 按语种分文件保存。转发报告前请检查其中的本地路径。
+
+English · Keep the engine folder next to RandomnessLab.exe. Choose English at the top left and import your files under Datasets. Run the selected tests and choose the output languages under Reports.
+Français · Conservez le dossier engine à côté de RandomnessLab.exe. Choisissez Français en haut à gauche. Importez vos fichiers, lancez les tests, puis choisissez les langues dans Rapports.

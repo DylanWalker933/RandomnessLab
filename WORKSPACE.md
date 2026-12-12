@@ -1,41 +1,16 @@
-# 工作区与版本隔离
+# RandomnessLab 版本隔离
 
-当前开发版本：`v1.1.2`。
+v1 系列由原有独立工作树保存。v2 系列使用独立开发工作树，每个里程碑有单独的本地提交和归档。使用 `git worktree list` 查找工作树。
 
-## 目录职责
+版本信息由 `src-tauri/tauri.conf.json` 统一提供。每个版本独立存放 SQLite 检测历史和缓存，界面中的数据集列表也按版本隔离。运行自己的副本不会迁移旧版本数据。
 
-- 根目录：Git 主工作树，对应 `main` 分支，用于当前开发。源码、测试和项目级配置保留在这里。
-- `versions/`：独立版本工作树。各版本使用独立目录和发布分支，已发布快照保持只读。
-- `shared/`：跨版本共享资料。`docs/` 放项目文档，`samples/` 放演示输入。
-- `artifacts/`：按版本隔离的构建产物，保存各版本的 EXE、ZIP、PyInstaller 中间文件和 SPEC。
-- `tools/`：工作区维护脚本。
+## 开发与复验
 
-`versions/`、`artifacts/` 和 `shared/` 中的资料不进入源码提交。版本源码由 Git 工作树和标签管理。
+1. 按 README 准备构建环境。若本机存在 `E:\BigCreate\artifacts\v2-tools` 中的项目级 Rust 工具链，构建脚本仅在当前会话加载该工具链。
+2. 运行 `python -m unittest discover -v` 和 `npm.cmd run build`。使用 `./tools/desktop.ps1 -Installer` 生成引擎、窗口和安装程序。`-ReuseEngine` 只适用于 Python 代码及依赖未变更的构建。
+3. `node tools/smoke.mjs` 和 `node tools/ui.mjs` 检查便携程序。`python tools/compare_versions.py` 比对本机 `E:\BigCreate\versions\v1.1.2` 和 `E:\BigCreate\测试样本集`，也支持指定旧源码与样本目录作为两个参数。测试不写用户数据库。
+4. 本机归档脚本 `tools/checkpoint.ps1` 会执行完整构建和测试，提交当前开发工作树修改并写入 `E:\BigCreate\versions\v<版本>`。归档前检查 `git status`，确保只有本次要保留的源码。已有版本不会被覆盖。归档不推送远端。
 
-## 开发新版本
+## 本地存档
 
-从工作区根目录为新版本建立独立分支和工作树：
-
-```powershell
-.\tools\New-Version.ps1 1.1.2
-Set-Location .\versions\v1.1.2
-```
-
-新版本在 `versions/v1.1.2` 中修改和测试，分支名为 `release/v1.1.2`。发布前同步更新 `rnglab/catalog.py`、`快速开始.txt` 和必要文档中的版本号。
-
-构建会读取 `rnglab/catalog.py` 中的版本号，并写入：
-
-```text
-artifacts/v1.1.2/
-  build/
-  dist/
-    RandomnessLab-v1.1.2.zip
-```
-
-可通过以下命令查看所有工作树及其当前提交：
-
-```powershell
-git worktree list
-```
-
-已发布的版本标签和快照不要删除。需要复查旧版本时，直接进入对应 `versions/v<版本>` 目录，或从标签重新建立临时工作树。
+每版含 `source.zip`、`版本记录.txt` 和 `artifacts/v<版本>/dist/`。记录包含提交、验证摘要和 SHA-256。dist 中包含主程序、配套 engine 目录以及便携 ZIP。自 beta.1 起同时保留安装程序。旧版单文件构建流程可在 v1.1.2 工作树中复查。

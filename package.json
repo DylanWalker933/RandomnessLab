@@ -2,13 +2,27 @@
   "name": "randomnesslab",
   "private": true,
   "type": "module",
-  "scripts": {"build":"vue-tsc --noEmit && vite build", "dev":"vite", "tauri":"tauri"},
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build",
+    "dev": "vite",
+    "tauri": "tauri"
+  },
   "dependencies": {
-    "vue":"^3.5.0", "echarts":"^6.0.0", "lucide-vue-next":"^0.577.0",
-    "@tauri-apps/api":"^2", "@tauri-apps/plugin-dialog":"^2"
+    "vue": "^3.5.0",
+    "echarts": "^6.0.0",
+    "lucide-vue-next": "^0.577.0",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-dialog": "^2"
   },
   "devDependencies": {
-    "@tauri-apps/cli":"^2", "vite":"^7", "@vitejs/plugin-vue":"^6", "typescript":"~5.9.3",
-    "vue-tsc":"^3", "playwright-core":"^1.56", "prettier":"^3", "@tailwindcss/vite":"^4", "tailwindcss":"^4"
+    "@tauri-apps/cli": "^2",
+    "vite": "^7",
+    "@vitejs/plugin-vue": "^6",
+    "typescript": "~5.9.3",
+    "vue-tsc": "^3",
+    "playwright-core": "^1.56",
+    "prettier": "^3",
+    "@tailwindcss/vite": "^4",
+    "tailwindcss": "^4"
   }
 }

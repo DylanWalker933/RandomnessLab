@@ -1,31 +1,262 @@
 <script setup lang="ts">
-import {computed,ref,onUnmounted} from 'vue'
-import {FilePlus2,FolderPlus,Play,ChevronRight,Trash2} from 'lucide-vue-next'
-import {page,catalog,keys,launch,params,control,progress as p,busy,chosen,t,files,mode,pick,last,type Source} from './lab'
-import {ask} from './api'
-const formats=['auto','raw','bits','hex'], group=ref(''), scanning=ref('')
-const visible=computed(()=>files.value.filter(f=>!group.value||f.group===group.value))
-const now=ref(Date.now()),timer=setInterval(()=>now.value=Date.now(),500)
-onUnmounted(()=>clearInterval(timer))
-const elapsed=computed(()=>Math.max(0,Math.floor((now.value-p.start)/1000)))
-async function inspect(file:Source){scanning.value=file.path;try{file.info=await ask('inspect',{path:file.path,format:file.format})}finally{scanning.value=''}}
-function selectFamily(f:string,select:boolean){const all=keys(f);params.tests=params.tests.filter(k=>!all.includes(k));if(select)params.tests.push(...all)}
+import { computed, ref, onUnmounted } from "vue";
+import {
+  FilePlus2,
+  FolderPlus,
+  Play,
+  ChevronRight,
+  Trash2,
+} from "lucide-vue-next";
+import {
+  page,
+  catalog,
+  keys,
+  launch,
+  params,
+  control,
+  progress as p,
+  busy,
+  chosen,
+  t,
+  files,
+  mode,
+  pick,
+  last,
+  type Source,
+} from "./lab";
+import { ask } from "./api";
+const formats = ["auto", "raw", "bits", "hex"],
+  group = ref(""),
+  scanning = ref("");
+const visible = computed(() =>
+  files.value.filter((f) => !group.value || f.group === group.value),
+);
+const now = ref(Date.now()),
+  timer = setInterval(() => (now.value = Date.now()), 500);
+onUnmounted(() => clearInterval(timer));
+const elapsed = computed(() =>
+  Math.max(0, Math.floor((now.value - p.start) / 1000)),
+);
+async function inspect(file: Source) {
+  scanning.value = file.path;
+  try {
+    file.info = await ask("inspect", { path: file.path, format: file.format });
+  } finally {
+    scanning.value = "";
+  }
+}
+function selectFamily(f: string, select: boolean) {
+  const all = keys(f);
+  params.tests = params.tests.filter((k) => !all.includes(k));
+  if (select) params.tests.push(...all);
+}
 </script>
 <template>
-<section v-if="busy"><h2>{{t(p.stopping?'status_stopping':p.paused?'status_paused':p.total?'status_testing':'status_preparing')}}</h2>
-<progress :value="p.done" :max="p.total||1"/><div class="row wrap"><b>{{p.done}} / {{p.total}} {{t('sample')}}</b> · {{t('duration')}} {{elapsed}} s · {{t('eta')}} {{p.done&&!p.paused?Math.ceil(elapsed*(p.total-p.done)/p.done):'—'}} s · {{t('cachedCount')}} {{p.cached}}</div>
-<p>{{p.sample||''}} {{t(p.item)}}</p><div class="row"><button :disabled="p.stopping" @click="control(p.paused?'resume':'pause')">{{t(p.paused?'continue':'pause')}}</button><button :disabled="p.stopping" @click="control('stop')">{{t('stop')}}</button></div></section>
-<template v-else><section>
-<div class="row wrap"><h2 class="mb-0">{{t('data')}} · {{chosen.length}} / {{files.length}}</h2><select class="end" v-model="mode" :aria-label="t('input_format')"><option v-for="m in formats" :value="m">{{t('format_'+m)}}</option></select>
-<button @click="pick(true)"><FolderPlus :size="16"/>{{t('folder')}}</button><button class="primary" @click="pick()"><FilePlus2 :size="16"/>{{t('add_files')}}</button></div>
-<button v-if="!files.length" class="drop" @click="pick()">{{t('drop')}}</button>
-<template v-else><div class="row wrap my-3"><button @click="visible.forEach(f=>f.selected=true)">{{t('select_all')}}</button><button @click="visible.forEach(f=>f.selected=false)">{{t('clear')}}</button><select v-model="group"><option value="">{{t('group')}}</option><option v-for="g in new Set(files.map(f=>f.group).filter(Boolean))">{{g}}</option></select><button v-if="page==='data'" class="end" @click="page='run'">{{t('run')}}<ChevronRight :size="15"/></button></div>
-<div class="scroller"><div v-for="f in visible" :key="f.path" class="source"><div class="row"><label class="grow min-w-0"><input type="checkbox" v-model="f.selected"/><b class="truncate" :title="f.path">{{f.name}}</b></label><small>{{f.size.toLocaleString()}} B</small><select v-model="f.format" @change="f.info=undefined"><option v-for="m in formats" :value="m">{{t('format_'+m)}}</option></select><button @click="inspect(f)" :disabled="!!scanning">{{scanning===f.path?'…':t('inspect')}}</button><button :title="t('remove')" @click="files.splice(files.indexOf(f),1)"><Trash2 :size="15"/></button></div>
-<template v-if="page==='data'"><p>{{f.path}}</p><div class="row"><input v-model="f.name" :placeholder="t('datasetName')"/><input v-model.lazy="f.group" :placeholder="t('group')"/><input class="grow" v-model="f.memo" :placeholder="t('memo')"/></div></template>
-<div v-if="f.info" class="info"><b>{{f.info.bits.toLocaleString()}} bit · {{t('oneRatio')}} {{(100*f.info.ones/f.info.bits).toFixed(4)}}% · 0 × {{f.info.bits-f.info.ones}} · 1 × {{f.info.ones}}</b> <strong v-if="files.some(x=>x!==f&&x.info?.sha===f.info?.sha)">{{t('duplicate')}}</strong><p>SHA-256 · {{f.info.sha}}</p><p>HEX · {{f.info.hex}}</p><p>BIN · {{f.info.binary}}</p></div></div></div></template>
-</section>
-<template v-if="page==='run'"><section><div class="row wrap"><h2 class="mb-0">{{t('standards_title')}} · {{params.tests.length}} / {{Object.keys(catalog.tests).length}}</h2><button class="end" @click="params.tests=Object.keys(catalog.tests)">{{t('select_all')}}</button><button @click="params.tests=[]">{{t('clear')}}</button></div>
-<div class="grid3 mt-4"><div v-for="(name,f) in catalog.standards"><label class="familyTitle"><input type="checkbox" :checked="keys(String(f)).every(k=>params.tests.includes(k))" :indeterminate="keys(String(f)).some(k=>params.tests.includes(k))&&!keys(String(f)).every(k=>params.tests.includes(k))" @change="selectFamily(String(f),($event.target as HTMLInputElement).checked)"/>{{name}}</label><label class="test" v-for="k in keys(String(f))"><input type="checkbox" v-model="params.tests" :value="k"/>{{t(k)}}</label></div></div></section>
-<section><h2>{{t('config')}}</h2><div class="grid3"><div v-for="key in (['length','workers','alpha'] as const)">{{t(key==='length'?'bits_per_sample':key)}}<input class="block w-full mt-2" type="number" :step="key==='alpha'?0.001:1" v-model.number="params[key]"/></div></div><div class="row wrap mt-4"><label><input type="checkbox" v-model="params.keep_tail"/>{{t('keep_tail')}}</label><label><input type="checkbox" v-model="params.preview"/>{{t('preview')}}</label></div></section>
-<div class="dock row"><span>{{chosen.length}} {{t('files')}} · {{params.tests.length}} {{t('items')}}</span><b v-if="last">{{t(last[1])}} · {{last[2].completed}} {{t('sample')}}</b><button class="primary end" @click="launch" :disabled="!chosen.length||!params.tests.length||!!scanning"><Play :size="16"/>{{t('start_tests')}}</button></div></template></template>
+  <section v-if="busy">
+    <h2>
+      {{
+        t(
+          p.stopping
+            ? "status_stopping"
+            : p.paused
+              ? "status_paused"
+              : p.total
+                ? "status_testing"
+                : "status_preparing",
+        )
+      }}
+    </h2>
+    <progress :value="p.done" :max="p.total || 1" />
+    <div class="row wrap">
+      <b>{{ p.done }} / {{ p.total }} {{ t("sample") }}</b> ·
+      {{ t("duration") }} {{ elapsed }} s · {{ t("eta") }}
+      {{
+        p.done && !p.paused
+          ? Math.ceil((elapsed * (p.total - p.done)) / p.done)
+          : "—"
+      }}
+      s · {{ t("cachedCount") }} {{ p.cached }}
+    </div>
+    <p>{{ p.sample || "" }} {{ t(p.item) }}</p>
+    <div class="row">
+      <button
+        :disabled="p.stopping"
+        @click="control(p.paused ? 'resume' : 'pause')"
+      >
+        {{ t(p.paused ? "continue" : "pause") }}</button
+      ><button :disabled="p.stopping" @click="control('stop')">
+        {{ t("stop") }}
+      </button>
+    </div>
+  </section>
+  <template v-else
+    ><section>
+      <div class="row wrap">
+        <h2 class="mb-0">
+          {{ t("data") }} · {{ chosen.length }} / {{ files.length }}
+        </h2>
+        <select class="end" v-model="mode" :aria-label="t('input_format')">
+          <option v-for="m in formats" :value="m">
+            {{ t("format_" + m) }}
+          </option>
+        </select>
+        <button @click="pick(true)">
+          <FolderPlus :size="16" />{{ t("folder") }}</button
+        ><button class="primary" @click="pick()">
+          <FilePlus2 :size="16" />{{ t("add_files") }}
+        </button>
+      </div>
+      <button v-if="!files.length" class="drop" @click="pick()">
+        {{ t("drop") }}
+      </button>
+      <template v-else
+        ><div class="row wrap my-3">
+          <button @click="visible.forEach((f) => (f.selected = true))">
+            {{ t("select_all") }}</button
+          ><button @click="visible.forEach((f) => (f.selected = false))">
+            {{ t("clear") }}</button
+          ><select v-model="group">
+            <option value="">{{ t("group") }}</option>
+            <option
+              v-for="g in new Set(files.map((f) => f.group).filter(Boolean))"
+            >
+              {{ g }}
+            </option></select
+          ><button v-if="page === 'data'" class="end" @click="page = 'run'">
+            {{ t("run") }}<ChevronRight :size="15" />
+          </button>
+        </div>
+        <div class="scroller">
+          <div v-for="f in visible" :key="f.path" class="source">
+            <div class="row">
+              <label class="grow min-w-0"
+                ><input type="checkbox" v-model="f.selected" /><b
+                  class="truncate"
+                  :title="f.path"
+                  >{{ f.name }}</b
+                ></label
+              ><small>{{ f.size.toLocaleString() }} B</small
+              ><select v-model="f.format" @change="f.info = undefined">
+                <option v-for="m in formats" :value="m">
+                  {{ t("format_" + m) }}
+                </option></select
+              ><button @click="inspect(f)" :disabled="!!scanning">
+                {{ scanning === f.path ? "…" : t("inspect") }}</button
+              ><button
+                :title="t('remove')"
+                @click="files.splice(files.indexOf(f), 1)"
+              >
+                <Trash2 :size="15" />
+              </button>
+            </div>
+            <template v-if="page === 'data'"
+              ><p>{{ f.path }}</p>
+              <div class="row">
+                <input v-model="f.name" :placeholder="t('datasetName')" /><input
+                  v-model.lazy="f.group"
+                  :placeholder="t('group')"
+                /><input
+                  class="grow"
+                  v-model="f.memo"
+                  :placeholder="t('memo')"
+                /></div
+            ></template>
+            <div v-if="f.info" class="info">
+              <b
+                >{{ f.info.bits.toLocaleString() }} bit · {{ t("oneRatio") }}
+                {{ ((100 * f.info.ones) / f.info.bits).toFixed(4) }}% · 0 ×
+                {{ f.info.bits - f.info.ones }} · 1 × {{ f.info.ones }}</b
+              >
+              <strong
+                v-if="files.some((x) => x !== f && x.info?.sha === f.info?.sha)"
+                >{{ t("duplicate") }}</strong
+              >
+              <p>SHA-256 · {{ f.info.sha }}</p>
+              <p>HEX · {{ f.info.hex }}</p>
+              <p>BIN · {{ f.info.binary }}</p>
+            </div>
+          </div>
+        </div></template
+      >
+    </section>
+    <template v-if="page === 'run'"
+      ><section>
+        <div class="row wrap">
+          <h2 class="mb-0">
+            {{ t("standards_title") }} · {{ params.tests.length }} /
+            {{ Object.keys(catalog.tests).length }}
+          </h2>
+          <button
+            class="end"
+            @click="params.tests = Object.keys(catalog.tests)"
+          >
+            {{ t("select_all") }}</button
+          ><button @click="params.tests = []">{{ t("clear") }}</button>
+        </div>
+        <div class="grid3 mt-4">
+          <div v-for="(name, f) in catalog.standards">
+            <label class="familyTitle"
+              ><input
+                type="checkbox"
+                :checked="
+                  keys(String(f)).every((k) => params.tests.includes(k))
+                "
+                :indeterminate="
+                  keys(String(f)).some((k) => params.tests.includes(k)) &&
+                  !keys(String(f)).every((k) => params.tests.includes(k))
+                "
+                @change="
+                  selectFamily(
+                    String(f),
+                    ($event.target as HTMLInputElement).checked,
+                  )
+                "
+              />{{ name }}</label
+            ><label class="test" v-for="k in keys(String(f))"
+              ><input type="checkbox" v-model="params.tests" :value="k" />{{
+                t(k)
+              }}</label
+            >
+          </div>
+        </div>
+      </section>
+      <section>
+        <h2>{{ t("config") }}</h2>
+        <div class="grid3">
+          <div v-for="key in ['length', 'workers', 'alpha'] as const">
+            {{ t(key === "length" ? "bits_per_sample" : key)
+            }}<input
+              class="block w-full mt-2"
+              type="number"
+              :step="key === 'alpha' ? 0.001 : 1"
+              v-model.number="params[key]"
+            />
+          </div>
+        </div>
+        <div class="row wrap mt-4">
+          <label
+            ><input type="checkbox" v-model="params.keep_tail" />{{
+              t("keep_tail")
+            }}</label
+          ><label
+            ><input type="checkbox" v-model="params.preview" />{{
+              t("preview")
+            }}</label
+          >
+        </div>
+      </section>
+      <div class="dock row wrap">
+        <span
+          >{{ t("files") }} {{ chosen.length }} · {{ t("items") }}
+          {{ params.tests.length }}</span
+        ><button
+          class="primary end"
+          @click="launch"
+          :disabled="!chosen.length || !params.tests.length || !!scanning"
+        >
+          <Play :size="16" />{{ t("start_tests") }}
+        </button>
+      </div></template
+    ></template
+  >
 </template>

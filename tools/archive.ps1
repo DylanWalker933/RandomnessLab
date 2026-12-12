@@ -16,8 +16,9 @@ New-Item -Type Directory -Path $dist | Out-Null
 git archive --format=zip -o "$folder/source.zip" HEAD
 Copy-Item "$release/RandomnessLab.exe" $dist
 Copy-Item -Recurse "$release/engine" $dist
-tar.exe -a -cf "$dist/RandomnessLab-$ver.zip" -C $dist RandomnessLab.exe engine
-if ($Installer) { Copy-Item "$release/bundle/nsis/*_$($ver.Substring(1))_x64-setup.exe" $dist }
+Copy-Item -LiteralPath '快速开始.txt' -Destination $dist
+tar.exe -a -cf "$dist/RandomnessLab-$ver.zip" -C $dist RandomnessLab.exe engine 快速开始.txt
+if ($Installer) { Copy-Item -LiteralPath "$release/bundle/nsis/RandomnessLab_$($ver.Substring(1))_x64-setup.exe" -Destination $dist }
 $hashes = Get-FileHash "$dist/*.zip","$folder/source.zip","$dist/*.exe" | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" }
 @("RandomnessLab $ver",$Notes,(git rev-parse HEAD),'SHA-256')+$hashes | Set-Content -Encoding UTF8 -LiteralPath "$folder/版本记录.txt"
 Get-Content "$folder/版本记录.txt"
