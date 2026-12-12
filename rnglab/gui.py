@@ -170,6 +170,34 @@ class App:
         style.map("Card.TCheckbutton", background=[("active", "#edf7f4")])
         style.configure("TButton", padding=(10, 6), background="#e3ecef", borderwidth=0)
         style.map("TButton", background=[("active", "#d1e4e8")])
+        style.configure(
+            "TCombobox", fieldbackground="white", background="white", foreground=INK,
+            arrowcolor=TEAL, bordercolor="#c9dade", lightcolor="#c9dade",
+            darkcolor="#c9dade", padding=(7, 4))
+        style.map(
+            "TCombobox",
+            fieldbackground=[("readonly", "white"), ("disabled", "#eef3f5")],
+            foreground=[("readonly", INK), ("disabled", MUTED)],
+            selectbackground=[("readonly", "white")],
+            selectforeground=[("readonly", INK)],
+            background=[("active", "#e4f1ef"), ("pressed", "#d2e9e4")],
+            arrowcolor=[("active", "#056657"), ("disabled", "#9bb0b8")])
+        style.configure(
+            "TEntry", fieldbackground="white", foreground=INK, bordercolor="#c9dade",
+            lightcolor="#c9dade", darkcolor="#c9dade", padding=(6, 4))
+        style.map(
+            "TEntry",
+            fieldbackground=[("disabled", "#eef3f5")],
+            foreground=[("disabled", MUTED)])
+        style.configure(
+            "TSpinbox", fieldbackground="white", background="white", foreground=INK,
+            arrowcolor=TEAL, bordercolor="#c9dade", lightcolor="#c9dade",
+            darkcolor="#c9dade", padding=(6, 4))
+        style.map(
+            "TSpinbox",
+            fieldbackground=[("disabled", "#eef3f5")],
+            foreground=[("disabled", MUTED)],
+            background=[("active", "#e4f1ef")])
         style.configure("Primary.TButton", background=TEAL, foreground="white")
         style.map("Primary.TButton", background=[("disabled", "#bacccc"), ("active", "#056657")])
         style.configure("TNotebook", background="white", borderwidth=0)
@@ -180,6 +208,10 @@ class App:
         style.configure("Treeview", rowheight=27, fieldbackground="white", background="white", borderwidth=0)
         style.configure("Treeview.Heading", padding=(5, 6), background="#e3edf1", relief="flat")
         style.map("Treeview", background=[("selected", "#cceae2")], foreground=[("selected", INK)])
+        self.root.option_add("*TCombobox*Listbox.background", "white")
+        self.root.option_add("*TCombobox*Listbox.foreground", INK)
+        self.root.option_add("*TCombobox*Listbox.selectBackground", "#cceae2")
+        self.root.option_add("*TCombobox*Listbox.selectForeground", INK)
 
     def layout(self):
         masthead = tk.Frame(self.root, bg=DARK, padx=24, pady=16)
@@ -259,6 +291,7 @@ class App:
                                     font=("Microsoft YaHei UI", 10))
         scrolling = ttk.Scrollbar(list_frame, orient="vertical", command=self.file_list.yview)
         self.file_list.configure(yscrollcommand=scrolling.set)
+        self.file_list.bind("<MouseWheel>", self.listbox_mousewheel)
         self.file_list.pack(side="left", fill="x", expand=True)
         scrolling.pack(side="right", fill="y")
 
@@ -411,8 +444,31 @@ class App:
         table.tag_configure("alternate", background="#f1f6f8")
         table.tag_configure("fail", foreground="#a52e36")
         table.tag_configure("na", foreground=MUTED)
+        table.bind("<MouseWheel>", self.table_mousewheel)
         self.tables.append((table, columns))
         return table
+
+    @staticmethod
+    def wheel_amount(event):
+        if not event.delta:
+            return 0
+        steps = max(1, abs(event.delta) // 120)
+        return (-steps if event.delta > 0 else steps) * 3
+
+    def table_mousewheel(self, event):
+        amount = self.wheel_amount(event)
+        if amount:
+            if event.state & 0x0001:
+                event.widget.xview_scroll(amount, "units")
+            else:
+                event.widget.yview_scroll(amount, "units")
+        return "break"
+
+    def listbox_mousewheel(self, event):
+        amount = self.wheel_amount(event)
+        if amount:
+            event.widget.yview_scroll(amount, "units")
+        return "break"
 
     def add_files(self):
         for filename in filedialog.askopenfilenames(
