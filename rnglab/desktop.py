@@ -11,7 +11,7 @@ from .engine import DB, Run, encode, connect, summarize, rows
 from .model import decision
 from .inputs import FORMATS, snapshot, file_format
 from .i18n import UI_TEXT, localize_error
-from .report import LABELS
+from .report import LABELS, dataset_ranges, export_report
 
 
 def inspect_file(path, mode):
@@ -74,9 +74,42 @@ def results(connection, run_id, meta, req):
 
 def run_query(op, req, db):
     with closing(connect(db)) as connection:
+        if op == 'history':
+            return [(key, status, json.loads(raw)) for key, status, raw in connection.execute(
+                "SELECT id,status,meta FROM runs WHERE status!='running' ORDER BY rowid DESC")]
         run_id = req['run']
         status, raw = connection.execute('SELECT status,meta FROM runs WHERE id=?', (run_id,)).fetchone()
         meta = json.loads(raw)
+        if op in ('preview', 'export'):
+            selected = [r for r in dataset_ranges(meta) if r[0]['id'] in req['sources']]
+            if not selected or not req['languages'] or not all(i in range(3) for i in req['languages']):
+                raise ValueError('Invalid report selection')
+            meta['ranges'] = selected
+            meta['sources'] = [s for s, _, _ in selected]
+            meta['total'] = sum(max(0, b-a+1) for _, a, b in selected)
+            meta['completed'] = sum(connection.execute('SELECT count(*) FROM samples WHERE run=? AND sample BETWEEN ? AND ?',
+                                                       (run_id, a, b)).fetchone()[0] for _, a, b in selected)
+            for key in ('cover','experiment','operator','institution','chart','include_details'):
+                if key in req:
+                    meta[key] = req[key]
+            if op == 'preview':
+                with TemporaryDirectory() as directory:
+                    path = Path(directory) / 'preview.html'
+                    meta['include_details'] = False
+                    export_report(path, db, run_id, status, meta, req['languages'], 'html')
+                    return path.read_text(encoding='utf8')
+            with TemporaryDirectory() as directory:
+                import shutil
+                filename = Path(req['path'])
+                outputs = export_report(Path(directory)/filename.name, db, run_id, status, meta,
+                                        req['languages'], req['format'])
+                destinations = [filename.parent / p.name for p in outputs]
+                for dest in destinations:
+                    if dest.exists() and dest != filename:
+                        raise FileExistsError(str(dest))
+                for src, dest in zip(outputs, destinations):
+                    shutil.copyfile(src, dest)
+                return list(map(str, destinations))
         if op == 'results':
             return results(connection, run_id, meta, req)
         if op == 'sample':
@@ -91,7 +124,7 @@ def run_query(op, req, db):
 
 
 def query(op, req, db):
-    if op in ('results', 'sample'):
+    if op in ('results', 'sample', 'history', 'export', 'preview'):
         return run_query(op, req, db)
     if op == 'inspect':
         return inspect_file(req['path'], req['format'])

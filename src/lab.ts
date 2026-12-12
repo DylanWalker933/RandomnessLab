@@ -3,6 +3,7 @@ import {getCurrentWebview} from '@tauri-apps/api/webview'
 import {open} from '@tauri-apps/plugin-dialog'
 import {ask,connect,error,lang} from './api'
 export const words:Record<string,string[]>={
+ restore:['复用设置','Reuse settings','Réutiliser'],query:['按文件、日期或标准搜索','Search file, date or standard','Fichier, date ou norme'],summaryPreview:['预览 HTML 摘要','Preview HTML summary','Aperçu du résumé HTML'],compareRun:['对比批次','Compare runs','Comparer les lots'],
  distribution:['P 值分布','P-value distribution','Distribution des valeurs p'],scatter:['P 值散点 · 前 4,000 个','P-values · first 4,000','Valeurs p · 4 000 premières'],compare:['数据集对比','Compare datasets','Comparaison des jeux'],heat:['检测热力图 · 前 100 个样本','Heatmap · first 100 samples','Carte · 100 premiers échantillons'],
  search:['搜索检测项或子项','Search tests or subtests','Chercher un test ou sous-test'],onlyFail:['仅未通过','Failures only','Échecs uniquement'],metricRate:['子项通过率','Subtest pass rate','Taux de réussite des sous-tests'],
  previous:['上一页','Previous','Précédent'],following:['下一页','Next','Suivant'],
@@ -22,6 +23,8 @@ export const catalog=ref<{version:string,labels:Record<string,string[]>,standard
 export const t=(k:string)=> (words[k]||catalog.value.labels[k]||catalog.value.tests[k])?.[lang.value]??k
 export const langs=['简体中文','English','Français']
 export const page=ref('home'),ready=ref(false),busy=ref(false),last=ref<any>(null)
+export const history=ref<any[]>([])
+export async function refresh(){history.value=await ask('history');if(!last.value)last.value=history.value.find(x=>x[2].completed)}
 export const keys=(f:string)=>Object.keys(catalog.value.tests).filter(k=>k.startsWith(f+'.'))
 export type Source={path:string,name:string,format:string,group:string,memo:string,size:number,selected:boolean,info?:{bits:number,ones:number,sha:string,hex:string,binary:string}}
 export const files=ref<Source[]>([]), chosen=computed(()=>files.value.filter(f=>f.selected))
@@ -50,12 +53,13 @@ export async function init(){
    if(event==='progress')[progress.done,progress.cached]=v
    if(event==='test')[progress.sample,progress.item]=v
    if(event==='offline'){ready.value=false;busy.value=false;error.value='Engine offline'}
-   if(event==='finish'){busy.value=false;last.value=v;if(v[1]==='error')error.value=v[2].error;else if(v[2].completed)page.value='analysis'}
+   if(event==='finish'){busy.value=false;last.value=v;if(v[1]==='error')error.value=v[2].error;else if(v[2].completed)page.value='analysis';refresh().catch(e=>error.value=String(e))}
  })
  catalog.value=await ask('hello');ready.value=true
  const prefix='lab-'+catalog.value.version
  files.value=JSON.parse(localStorage.getItem(prefix)||'[]')
  params.tests=keys('nist')
+ await refresh()
  watch(files,()=>localStorage.setItem(prefix,JSON.stringify(files.value)),{deep:true})
  await getCurrentWebview().onDragDropEvent(async e=>{if(e.payload.type==='drop'&&!busy.value){page.value='data';try{await add(e.payload.paths)}catch(e){error.value=String(e)}}})
 }

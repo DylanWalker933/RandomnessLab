@@ -3,6 +3,9 @@ import {onMounted} from 'vue'
 import {LayoutDashboard,Database,Activity,ChartNoAxesCombined,History,FileText,BookOpen,Settings2,Languages,ShieldCheck,Plus,ArrowUpRight,FolderClock,X} from 'lucide-vue-next'
 import Testing from './Testing.vue'
 import Analysis from './Analysis.vue'
+import HistoryList from './History.vue'
+import Report from './Report.vue'
+import Guide from './Guide.vue'
 import {ask,error,lang} from './api'
 import {catalog,t,langs,init,page,ready,busy,last,keys} from './lab'
 import './style.css'
@@ -24,11 +27,13 @@ onMounted(init)
  <section class="hero"><svg viewBox="0 0 480 200" preserveAspectRatio="none"><polyline v-for="(points,i) in waves" :points="points" fill="none" :stroke="i<14?'#3474ed':'#13aaa9'" stroke-width="1.2" opacity=".55"/></svg>
  <h2>{{t('intro')}}</h2><p>{{t('hint')}}</p><button class="primary" @click="page='run'">{{t('new')}} <ArrowUpRight :size="17"/></button></section>
  <div class="grid3"><button class="card family" v-for="(name,f) in catalog.standards" @click="page='guide'"><b>{{f==='gm'?'GM/T':String(f).toUpperCase()}}</b><span>{{name}}</span><small>{{keys(String(f)).length}} {{t('items')}}</small><ArrowUpRight :size="17"/></button></div>
- <section><h2>{{t('recent')}}</h2><div class="empty" v-if="!last"><FolderClock :size="34"/>{{t('empty')}}</div><p v-else>{{last[2].start}} · {{t(last[1])}} · {{last[2].completed}} {{t('sample')}}</p></section>
+ <HistoryList/>
  </template>
  <Testing v-else-if="page==='run'||page==='data'"/>
  <Analysis v-else-if="page==='analysis'"/>
- <div class="grid3" v-else-if="page==='guide'"><section v-for="(name,f) in catalog.standards"><h2>{{name}}</h2><p v-for="k in keys(String(f))">{{t(k)}}</p></section></div>
+ <HistoryList v-else-if="page==='history'"/>
+ <Report v-else-if="page==='report'"/>
+ <Guide v-else-if="page==='guide'"/>
  <section v-else-if="page==='settings'"><h2>{{t('language')}}</h2><div class="row"><button v-for="(l,i) in langs" :class="{primary:lang===i}" @click="lang=i">{{l}}</button></div></section>
  <section v-else>{{t('soon')}}</section>
  </div></main></div>

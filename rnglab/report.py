@@ -105,7 +105,14 @@ FORMAT_NAMES = {
     "bits": ("01 文本", "ASCII bits", "Bits ASCII"),
     "hex": ("十六进制文本", "Hexadecimal text", "Texte hexadécimal"),
 }
-REPORT_FORMATS = ("html", "pdf", "html_pdf", "docx")
+REPORT_FORMATS = ("html", "pdf", "html_pdf", "docx", "csv")
+LABELS.update({
+    'experiment': ('实验名称', 'Experiment', 'Expérience'),
+    'institution': ('机构', 'Institution', 'Organisme'),
+    'operator': ('检测人员', 'Operator', 'Responsable'),
+    'chart': ('子项判定分布', 'Subtest decisions', 'Décisions des sous-tests'),
+    'cover': ('报告封面', 'Cover page', 'Page de garde'),
+})
 
 
 def tr(key, lang=0):
@@ -259,8 +266,16 @@ def selected_languages(lang=0, languages=None):
     return selected
 
 
+def report_records(connection, run_id, meta):
+    if 'ranges' not in meta:
+        yield from rows(connection, run_id)
+    else:
+        for _, start, end in dataset_ranges(meta):
+            yield from dataset_records(connection, run_id, start, end)
+
+
 def report_sections(connection, run_id, status, meta, lang):
-    totals, summary = summarize(rows(connection, run_id), meta)
+    totals, summary = summarize(report_records(connection, run_id, meta), meta)
     statuses = [f"{tr(key, lang)} {totals.get(key, 0)}" for key in ("pass", "fail", "na")]
     batch_status = "fail" if any(r["state"] == "fail" for r in summary) else "na"
     if status == "finished" and summary and all(r["state"] == "pass" for r in summary):
@@ -282,6 +297,9 @@ def report_sections(connection, run_id, status, meta, lang):
 
 
 def dataset_ranges(meta):
+    if 'ranges' in meta:
+        yield from meta['ranges']
+        return
     cursor = 0
     completed = meta["total"]
     for source in meta["sources"]:
@@ -364,7 +382,7 @@ border-radius:17px;background:var(--paper);box-shadow:var(--shadow);scroll-margi
 .content-card h2{margin:0 0 13px;padding-left:12px;border-left:4px solid var(--teal);
 color:#15384a;font-size:18px}
 .table-scroll{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:12px;
-background:#fff;overscroll-behavior:contain}
+background:#fff;overscroll-behavior-x:contain}
 table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
 th,td{padding:9px 11px;text-align:left;vertical-align:top;border-bottom:1px solid #e6eef0;
 overflow-wrap:anywhere}
@@ -464,6 +482,12 @@ def html_language_section(stream, connection, run_id, status, meta, lang):
         connection, run_id, status, meta, lang)
     code = LANGUAGES[lang]
     stream.write(f'<section class="report-language" id="{code}" lang="{code}">')
+    if meta.get('cover'):
+        stream.write('<section class="content-card" style="break-after:page;padding:10% 6%;overflow-wrap:anywhere">')
+        stream.write(f'<b>RandomnessLab · {escape(meta["version"])}</b><h1>{tr("title", lang)}</h1>')
+        for field in ('experiment', 'institution', 'operator', 'start'):
+            stream.write(f'<p>{tr(field, lang)} · {escape(meta.get(field, ""))}</p>')
+        stream.write('</section>')
     stream.write('<header class="report-hero">')
     stream.write(
         f'<div class="eyebrow">{LANGUAGE_NAMES[lang]} · v{escape(meta["version"])}'
@@ -476,6 +500,13 @@ def html_language_section(stream, connection, run_id, status, meta, lang):
     stream.write("</div>")
     stream.write(f'<p class="scope-note">{tr("batch", lang)}<br>{tr("meaning", lang)}</p>')
     stream.write("</header>")
+    if meta.get('chart'):
+        counts = [int(s.split()[-1]) for s in statuses]
+        stream.write(f'<section class="content-card"><h2>{tr("chart",lang)}</h2>')
+        for label, count, color in zip(statuses, counts, ('#168879','#b66b61','#899aba')):
+            width = count / max(1, sum(counts)) * 100
+            stream.write(f'<div>{escape(label)} · {width:.2f}%</div><div style="width:{width}%;border-top:9px solid {color};margin-bottom:10px"></div>')
+        stream.write('</section>')
     for key, headings, records in sections:
         table_class = {
             "run": "meta-table", "sources": "source-table",
@@ -513,11 +544,12 @@ def html_language_section(stream, connection, run_id, status, meta, lang):
                 stream, sections[3][1],
                 batch_rows_with_state(dataset_summary, meta, lang),
                 "summary-table", with_state=True)
-            stream.write(f'<h3 class="dataset-subtitle">{tr("details", lang)}</h3>')
-            html_table(
-                stream, detail_headers,
-                details_with_state(dataset_records(connection, run_id, start, end), meta, lang),
-                "detail-table", with_state=True)
+            if meta.get('include_details', True):
+                stream.write(f'<h3 class="dataset-subtitle">{tr("details", lang)}</h3>')
+                html_table(
+                    stream, detail_headers,
+                    details_with_state(dataset_records(connection, run_id, start, end), meta, lang),
+                    "detail-table", with_state=True)
         stream.write("</article>")
     if not any(start <= end for _, start, end in dataset_ranges(meta)):
         stream.write(f'<div class="dataset-empty">{tr("no_records", lang)}</div>')
@@ -529,6 +561,10 @@ def word_language_section(document, connection, run_id, status, meta, lang):
     statuses, verdict, sections, detail_headers, _ = report_sections(
         connection, run_id, status, meta, lang)
     document.add_heading(tr("title", lang), 0)
+    if meta.get('cover'):
+        for field in ('experiment', 'institution', 'operator', 'start'):
+            document.add_paragraph(f'{tr(field, lang)} · {meta.get(field, "")}')
+        document.add_page_break()
     document.add_heading(tr("conclusion", lang), 1)
     document.add_paragraph(verdict + " | " + " · ".join(statuses))
     document.add_paragraph(tr("batch", lang))
@@ -536,7 +572,8 @@ def word_language_section(document, connection, run_id, status, meta, lang):
         document.add_heading(tr(key, lang), 1)
         word_table(document, headings, records)
     document.add_paragraph(tr("meaning", lang))
-    document.add_paragraph(tr("word_csv", lang))
+    if meta.get('include_details', True):
+        document.add_paragraph(tr("word_csv", lang))
     return detail_headers
 
 
@@ -544,7 +581,7 @@ def export(path, db, run_id, status, meta, lang=0, languages=None):
     path = Path(path)
     selected = selected_languages(lang, languages)
     with closing(connect(db)) as connection:
-        if path.suffix.lower() == ".docx":
+        if path.suffix.lower() in ('.docx', '.csv'):
             from docx import Document
             from docx.enum.section import WD_ORIENT
             from docx.oxml.ns import qn
@@ -568,8 +605,12 @@ def export(path, db, run_id, status, meta, lang=0, languages=None):
             for index, report_lang in enumerate(selected):
                 if index:
                     document.add_page_break()
-                detail_headers = word_language_section(
-                    document, connection, run_id, status, meta, report_lang)
+                if path.suffix.lower() == '.csv':
+                    detail_headers = [tr(k, report_lang) for k in DETAIL_KEYS]
+                else:
+                    detail_headers = word_language_section(document, connection, run_id, status, meta, report_lang)
+                    if not meta.get('include_details', True):
+                        continue
                 if len(selected) == 1:
                     csv_path = path.with_suffix(".csv")
                 else:
@@ -577,8 +618,10 @@ def export(path, db, run_id, status, meta, lang=0, languages=None):
                 with csv_path.open("w", encoding="utf-8-sig", newline="") as stream:
                     writer = csv.writer(stream)
                     writer.writerow(detail_headers)
-                    writer.writerows(details(rows(connection, run_id), meta, report_lang))
+                    writer.writerows(details(report_records(connection, run_id, meta), meta, report_lang))
                 csv_paths.append(csv_path)
+            if path.suffix.lower() == '.csv':
+                return tuple(csv_paths)
             document.save(path)
             return (path, *csv_paths)
 
@@ -668,8 +711,8 @@ def export_report(path, db, run_id, status, meta, languages=None, output_format=
     if output_format not in REPORT_FORMATS:
         raise ValueError(f"Unknown report format: {output_format}")
     path = Path(path)
-    if output_format == "docx":
-        return export(path.with_suffix(".docx"), db, run_id, status, meta,
+    if output_format in ('docx', 'csv'):
+        return export(path.with_suffix('.' + output_format), db, run_id, status, meta,
                       languages=languages)
     if output_format == "html":
         return export(path.with_suffix(".html"), db, run_id, status, meta,

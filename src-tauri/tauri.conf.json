@@ -1,5 +1,5 @@
 {
-  "productName":"RandomnessLab", "version":"2.0.0-alpha.4", "identifier":"com.randomnesslab.desktop",
+  "productName":"RandomnessLab", "version":"2.0.0-alpha.5", "identifier":"com.randomnesslab.desktop",
   "build":{"frontendDist":"../dist","beforeBuildCommand":"npm run build"},
   "app": {
     "windows":[{"title":"RandomnessLab", "width":1350,"height":860,"minWidth":990,"minHeight":660,"center":true}],
