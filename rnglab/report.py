@@ -346,7 +346,7 @@ overflow-wrap:anywhere}.dataset-subtitle{margin:18px 0 9px;color:#28546a;font-si
 .dataset-empty{padding:18px;border:1px dashed #c9dade;border-radius:10px;color:var(--muted);background:#f7fafb}
 @media (max-width:980px){.report-shell{grid-template-columns:1fr;padding:14px}.sidebar{position:static;
 max-height:none}.report-main{margin-top:4px}.report-hero{padding:24px}.report-hero h1{font-size:26px}}
-@media print{@page{size:A4 landscape;margin:9mm}
+@media print{@page{size:297mm 210mm;margin:9mm}
 body{background:#fff}.report-shell{display:block;max-width:none;padding:0}.sidebar{display:none}
 .report-main{margin:0}.report-language:not(:first-child){page-break-before:always}
 .report-hero{padding:16px;border-radius:0;box-shadow:none}.report-hero h1{font-size:22px}
@@ -492,12 +492,12 @@ def export(path, db, run_id, status, meta, lang=0, languages=None):
         if path.suffix.lower() == ".docx":
             from docx import Document
             from docx.enum.section import WD_ORIENT
-            from docx.shared import Cm, Pt
+            from docx.shared import Cm, Mm, Pt
 
             document = Document()
             section = document.sections[0]
             section.orientation = WD_ORIENT.LANDSCAPE
-            section.page_width, section.page_height = Cm(29.7), Cm(21)
+            section.page_width, section.page_height = Mm(297), Mm(210)
             section.left_margin = section.right_margin = Cm(1.65)
             document.styles["Normal"].font.size = Pt(9)
             csv_paths = []
