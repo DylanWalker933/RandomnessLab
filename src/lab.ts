@@ -1,6 +1,12 @@
-import {ref,watch} from 'vue'
+import {ref,watch,reactive,computed} from 'vue'
+import {getCurrentWebview} from '@tauri-apps/api/webview'
+import {open} from '@tauri-apps/plugin-dialog'
 import {ask,connect,error,lang} from './api'
 export const words:Record<string,string[]>={
+ folder:['导入文件夹','Import folder','Importer un dossier'],group:['分组','Group','Groupe'],memo:['备注','Notes','Notes'],inspect:['预览','Inspect','Aperçu'],duplicate:['重复内容','Duplicate','Doublon'],
+ drop:['拖入文件或文件夹，或点击导入文件','Drop files or folders, or click Add files','Déposez des fichiers ou dossiers ou cliquez sur Ajouter des fichiers'],
+ config:['检测参数','Parameters','Paramètres'],duration:['用时','Elapsed','Durée'],eta:['预计剩余','Remaining','Temps restant'],cachedCount:['缓存命中','Cache hits','En cache'],remove:['移出列表','Remove from list','Retirer de la liste'],
+ datasetName:['名称','Name','Nom'],oneRatio:['1 的占比','Ratio of ones','Proportion de 1'],
  home:['工作台','Overview','Accueil'],data:['数据集管理','Datasets','Jeux de données'],run:['随机性检测','Testing','Tests'],analysis:['结果分析','Analysis','Analyse'],history:['历史记录','History','Historique'],report:['报告中心','Reports','Rapports'],guide:['标准说明','Standards','Normes'],settings:['系统设置','Settings','Préférences'],
  offline:['本地离线模式','Local processing','Traitement local'],ready:['引擎就绪','Engine ready','Moteur prêt'],
  new:['新建检测','New test','Nouveau test'],recent:['最近检测','Recent runs','Tests récents'],empty:['还没有检测记录','No runs yet','Aucun test enregistré'],
@@ -14,12 +20,39 @@ export const t=(k:string)=> (words[k]||catalog.value.labels[k]||catalog.value.te
 export const langs=['简体中文','English','Français']
 export const page=ref('home'),ready=ref(false),busy=ref(false),last=ref<any>(null)
 export const keys=(f:string)=>Object.keys(catalog.value.tests).filter(k=>k.startsWith(f+'.'))
+export type Source={path:string,name:string,format:string,group:string,memo:string,size:number,selected:boolean,info?:{bits:number,ones:number,sha:string,hex:string,binary:string}}
+export const files=ref<Source[]>([]), chosen=computed(()=>files.value.filter(f=>f.selected))
+export const params=reactive({length:1000000,alpha:.01,workers:4,keep_tail:false,preview:false,tests:[] as string[]})
+export const progress=reactive({start:0,total:0,done:0,cached:0,item:'',sample:0,paused:false,stopping:false})
+export const mode=ref('auto')
+export async function add(paths:string[]){
+ if(!paths.length||busy.value)return
+ const incoming:Source[]=await ask('files',{paths,format:mode.value})
+ for(const f of incoming){const found=files.value.find(x=>x.path.toLowerCase()===f.path.toLowerCase());if(found)found.selected=true;else files.value.push(f)}
+}
+export async function pick(folder=false){const paths=await open({directory:folder,multiple:true});if(paths)await add(Array.isArray(paths)?paths:[paths])}
+export async function launch(){
+ if(!chosen.value.length||!params.tests.length)throw Error(t('error_need_input'))
+ if(busy.value)return
+ busy.value=true;error.value='';last.value=null
+ Object.assign(progress,{start:Date.now(),total:0,done:0,cached:0,item:'',sample:0,paused:false,stopping:false})
+ try{await ask('start',{...params,files:chosen.value.map(({path,format})=>({path,format}))})}catch(e){busy.value=false;throw e}
+}
+export async function control(op:string){await ask(op);progress.paused=op==='pause';progress.stopping=op==='stop'}
 watch(lang,l=>{localStorage.setItem('language',String(l));document.documentElement.lang=['zh','en','fr'][l]},{immediate:true})
 watch(page,()=>document.querySelector('main')?.scrollTo(0,0))
 export async function init(){
  await connect((event,v)=>{
+   if(event==='prepared')progress.total=v
+   if(event==='progress')[progress.done,progress.cached]=v
+   if(event==='test')[progress.sample,progress.item]=v
    if(event==='offline'){ready.value=false;busy.value=false;error.value='Engine offline'}
    if(event==='finish'){busy.value=false;last.value=v;if(v[1]==='error')error.value=v[2].error}
  })
  catalog.value=await ask('hello');ready.value=true
+ const prefix='lab-'+catalog.value.version
+ files.value=JSON.parse(localStorage.getItem(prefix)||'[]')
+ params.tests=keys('nist')
+ watch(files,()=>localStorage.setItem(prefix,JSON.stringify(files.value)),{deep:true})
+ await getCurrentWebview().onDragDropEvent(async e=>{if(e.payload.type==='drop'&&!busy.value){page.value='data';try{await add(e.payload.paths)}catch(e){error.value=String(e)}}})
 }

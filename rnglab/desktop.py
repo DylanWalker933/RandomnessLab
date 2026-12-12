@@ -1,16 +1,43 @@
 import json
 import sys
+from tempfile import TemporaryDirectory
 from threading import Lock, Thread
 from pathlib import Path
 
 from .catalog import VERSION, STANDARDS, TESTS
 from .engine import DB, Run, encode
-from .inputs import FORMATS
+from .inputs import FORMATS, snapshot, file_format
 from .i18n import UI_TEXT, localize_error
 from .report import LABELS
 
 
+def inspect_file(path, mode):
+    if mode not in FORMATS:
+        raise ValueError(mode)
+    with TemporaryDirectory() as folder:
+        target = Path(folder) / 'snapshot'
+        length, digest = snapshot(path, target, file_format(path, mode))
+        with target.open('rb') as stream:
+            prefix = stream.read(16)
+            stream.seek(0)
+            ones = sum(int.from_bytes(block).bit_count() for block in iter(lambda: stream.read(131072), b''))
+        return dict(bits=length, sha=digest, ones=ones, hex=prefix.hex(' '),
+                    binary=''.join(f'{b:08b}' for b in prefix)[:length])
+
+
 def query(op, req, db):
+    if op == 'inspect':
+        return inspect_file(req['path'], req['format'])
+    if op == 'files':
+        files = []
+        for name in req['paths']:
+            path = Path(name)
+            paths = sorted(path.iterdir()) if path.is_dir() else [path]
+            for item in paths:
+                if item.is_file():
+                    files.append(dict(path=str(item), name=item.name, size=item.stat().st_size,
+                                      format=req.get('format', 'auto'), group='', memo='', selected=True))
+        return files
     if op == 'hello':
         return dict(version=VERSION, tests={k: t.names for k, t in TESTS.items()},
                     standards={k: s.title for k, s in STANDARDS.items()},
