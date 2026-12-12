@@ -1,10 +1,11 @@
 from dataclasses import dataclass
+import os
 
 from . import bsi, gm, nist
 from .model import Test
 
 
-VERSION = "1.1.2"
+VERSION = os.environ.get("RNGLAB_VERSION", "2.0.0-alpha.1")
 
 
 @dataclass(frozen=True)

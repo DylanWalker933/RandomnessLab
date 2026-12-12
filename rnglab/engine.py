@@ -21,7 +21,7 @@ from .inputs import load, prepare
 from .model import decision
 
 
-DB = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "RandomnessLab" / "results.sqlite3"
+DB = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "RandomnessLab" / ('v' + VERSION) / "results.sqlite3"
 CACHE_VERSION = VERSION + "/2026-12-11"
 WORKER_EVENTS = None
 

@@ -7,3 +7,7 @@ __pycache__/
 /RandomnessLab.spec
 /shared/docs/
 /shared/samples/
+/node_modules/
+/src-tauri/target/
+/src-tauri/gen/
+/src-tauri/engine/
