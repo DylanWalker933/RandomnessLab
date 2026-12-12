@@ -5,7 +5,12 @@ from . import bsi, gm, nist
 from .model import Test
 
 
-VERSION = os.environ.get("RNGLAB_VERSION", "2.0.0-alpha.1")
+if os.environ.get('RNGLAB_VERSION'):
+    VERSION = os.environ['RNGLAB_VERSION']
+else:
+    import json
+    from pathlib import Path
+    VERSION = json.loads((Path(__file__).resolve().parents[1] / 'src-tauri/tauri.conf.json').read_text('utf-8'))['version']
 
 
 @dataclass(frozen=True)
