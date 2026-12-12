@@ -135,6 +135,11 @@ class EngineTest(unittest.TestCase):
             self.assertIn("随机数随机性检测报告", html)
             self.assertIn("Rapport de tests d’aléa", html)
             self.assertIn('href="#fr"', html)
+            self.assertIn('class="sidebar"', html)
+            self.assertIn('class="table-scroll"', html)
+            self.assertIn('id="zh-run"', html)
+            self.assertIn('id="fr-details"', html)
+            self.assertIn('class="language-disabled">English</span>', html)
             outputs = export(
                 root / "report-multilingual.docx", db, run.id, status, meta,
                 languages=[0, 1, 2])

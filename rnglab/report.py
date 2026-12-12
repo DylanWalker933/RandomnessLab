@@ -15,6 +15,9 @@ LANGUAGES = ("zh", "en", "fr")
 LANGUAGE_NAMES = ("中文", "English", "Français")
 LABELS = {
     "title": ("随机数随机性检测报告", "Randomness test report", "Rapport de tests d’aléa"),
+    "info": ("检测概览", "Run overview", "Aperçu de l’exécution"),
+    "languages": ("报告语言", "Report languages", "Langues du rapport"),
+    "contents": ("内容导览", "Contents", "Sommaire"),
     "run": ("运行信息", "Run information", "Informations d’exécution"),
     "sources": ("数据来源与哈希", "Data sources and hashes", "Sources et empreintes"),
     "settings": ("标准与检测配置", "Standards and settings", "Normes et paramètres"),
@@ -27,6 +30,7 @@ LABELS = {
     "format": ("格式", "Format", "Format"),
     "sha": ("SHA-256", "SHA-256", "SHA-256"),
     "count": ("样本数", "Samples", "Échantillons"),
+    "files": ("文件数", "Files", "Fichiers"),
     "dropped": ("丢弃尾部比特", "Trailing bits discarded", "Bits de fin ignorés"),
     "standard": ("标准", "Standard", "Norme"),
     "test": ("检测项", "Test", "Test"),
@@ -141,14 +145,14 @@ def batch_rows(summary, meta, lang):
                fmt(row["uniformity"]), tr(row["state"], lang))
 
 
-def html_table(stream, headers, records):
-    stream.write("<table><thead><tr>")
+def html_table(stream, headers, records, class_name=""):
+    stream.write(f'<div class="table-scroll"><table class="{class_name}"><thead><tr>')
     for heading in headers:
         stream.write(f"<th>{escape(str(heading))}</th>")
     stream.write("</tr></thead><tbody>\n")
     for record in records:
         stream.write("<tr>" + "".join(f"<td>{escape(str(cell))}</td>" for cell in record) + "</tr>\n")
-    stream.write("</tbody></table>\n")
+    stream.write("</tbody></table></div>\n")
 
 
 def word_table(doc, headers, records):
@@ -196,41 +200,149 @@ def report_sections(connection, run_id, status, meta, lang):
     return statuses, verdict, sections, detail_headers
 
 
-def html_style(multilingual):
-    language_css = """
-.language-nav{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;
-background:#eef3f5;padding:10px 0;margin-bottom:18px;border-bottom:1px solid #d7e4e9}
-.language-nav a{padding:5px 10px;border-radius:4px;background:#dcebec;color:#12354b;text-decoration:none}
-.language-section{padding-top:12px;margin-top:32px;border-top:1px solid #d7e4e9}
-""" if multilingual else ""
-    print_css = """
-.language-nav{display:none}.language-section:not(:first-of-type){page-break-before:always}
-""" if multilingual else ""
-    return f"""<style>
-body{{font:14px system-ui,sans-serif;color:#172f3c;max-width:1480px;margin:28px auto;padding:0 18px}}
-h1{{color:#12354b}}h2{{margin-top:28px;color:#086558}}p{{max-width:90ch}}
-table{{border-collapse:collapse;width:100%;font-size:12px}}
-th,td{{text-align:left;padding:5px 7px;border-bottom:1px solid #d7e4e9;overflow-wrap:anywhere}}
-th{{color:#fff;background:#24536a}}tr:nth-child(even){{background:#f1f6f6}}
-{language_css}
-@media print{{@page{{size:A4 landscape;margin:9mm}}body{{margin:0;padding:0}}
-tr{{break-inside:avoid}}thead{{display:table-header-group}}table{{font-size:8px}}th{{color:#172f3c}}
-{print_css}}}
+def html_style():
+    return """<style>
+:root{--ink:#173647;--muted:#607785;--navy:#102d41;--navy-2:#173f56;--teal:#087d6d;
+--teal-soft:#dff2ed;--line:#d9e5e9;--paper:#fff;--wash:#eef3f5;--shadow:0 14px 36px rgba(16,45,65,.10)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:linear-gradient(135deg,#edf3f5 0%,#f7faf9 48%,#e9f2f3 100%);
+color:var(--ink);font:14px/1.55 "Microsoft YaHei UI",system-ui,sans-serif}
+.report-shell{display:grid;grid-template-columns:270px minmax(0,1fr);gap:28px;max-width:1720px;
+margin:0 auto;padding:24px}
+.sidebar{position:sticky;top:18px;align-self:start;max-height:calc(100vh - 36px);overflow:auto;
+background:linear-gradient(165deg,var(--navy),#0b2638);color:#edf7f5;border-radius:20px;
+padding:22px 18px;box-shadow:0 18px 40px rgba(10,35,52,.24)}
+.brand{display:flex;gap:12px;align-items:center;padding:0 4px 18px;border-bottom:1px solid #345466}
+.brand-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;
+background:var(--teal);font-size:20px;font-weight:800;color:#fff;box-shadow:0 7px 18px rgba(8,125,109,.35)}
+.brand-title{font-size:15px;font-weight:800;letter-spacing:.02em}.brand-sub{margin-top:2px;color:#9fc4c6;font-size:11px}
+.sidebar-card{padding:16px 3px;border-bottom:1px solid #2c4c5d}.sidebar-card:last-child{border-bottom:0}
+.sidebar-card h2{margin:0 0 10px;color:#9fded5;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+.info-list{display:grid;grid-template-columns:1fr auto;gap:7px 10px;margin:0;font-size:11px}
+.info-list dt{color:#9bb9c1}.info-list dd{margin:0;text-align:right;color:#fff;font-weight:700;overflow-wrap:anywhere}
+.language-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.language-button,.language-disabled{display:block;text-align:center;padding:6px 4px;border-radius:8px;font-size:11px}
+.language-button{background:var(--teal);color:#fff;text-decoration:none;font-weight:700}
+.language-button:hover{background:#0b927f}.language-disabled{background:#24485b;color:#6e8d99}
+.toc-group{margin-top:12px}.toc-language{display:block;color:#fff;font-size:12px;font-weight:800;
+text-decoration:none;padding:5px 8px;border-left:2px solid var(--teal)}
+.toc-link{display:block;padding:4px 8px 4px 18px;color:#a9c6cb;font-size:11px;text-decoration:none;
+border-left:2px solid #345466;transition:color .15s,background .15s,border-color .15s}
+.toc-link:hover,.toc-link.active{color:#fff;background:#21495d;border-left-color:#4bd0bb}
+.report-main{min-width:0}.report-language{scroll-margin-top:18px}
+.report-language:not(:first-child){margin-top:58px;padding-top:52px;border-top:1px dashed #b9ccd2}
+.report-hero{position:relative;overflow:hidden;padding:30px 32px;border-radius:22px;color:#fff;
+background:radial-gradient(circle at 88% 0%,rgba(66,201,181,.28),transparent 34%),
+linear-gradient(135deg,#102d41,#15506a);box-shadow:var(--shadow)}
+.report-hero::after{content:"";position:absolute;right:-70px;bottom:-110px;width:280px;height:280px;
+border-radius:50%;border:34px solid rgba(255,255,255,.05)}
+.eyebrow{color:#9fded5;font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+.report-hero h1{position:relative;margin:8px 0 16px;font-size:32px;line-height:1.2}
+.verdict-line{position:relative;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.verdict-main{padding:8px 12px;border-radius:9px;background:rgba(255,255,255,.13);font-weight:800}
+.status-chip{padding:5px 9px;border-radius:999px;background:rgba(255,255,255,.09);color:#dcecea;font-size:12px}
+.scope-note{margin:16px 0 0;max-width:92ch;color:#d2e4e3;font-size:12px}
+.content-card{margin-top:18px;padding:20px 22px;border:1px solid rgba(217,229,233,.9);
+border-radius:17px;background:var(--paper);box-shadow:var(--shadow);scroll-margin-top:18px}
+.content-card h2{margin:0 0 13px;padding-left:12px;border-left:4px solid var(--teal);
+color:#15384a;font-size:18px}
+.table-scroll{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:12px;
+background:#fff;overscroll-behavior:contain}
+table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
+th,td{padding:9px 11px;text-align:left;vertical-align:top;border-bottom:1px solid #e6eef0;
+overflow-wrap:anywhere}
+th{position:sticky;top:0;z-index:2;background:#214b62;color:#fff;font-size:11px;letter-spacing:.02em;
+white-space:nowrap}
+tbody tr:nth-child(even){background:#f4f8f9}tbody tr:hover{background:#e9f5f2}
+tbody tr:last-child td{border-bottom:0}.meta-table td:first-child{width:190px;font-weight:700;color:#365768}
+.detail-table td,.summary-table td{min-width:88px}.detail-table td{max-width:360px}
+.detail-table thead th:first-child,.detail-table tbody td:first-child{position:sticky;left:0;z-index:1;
+background:#fff;box-shadow:1px 0 0 #e1eaed}.detail-table thead th:first-child{z-index:3;background:#214b62}
+.detail-table tbody tr:nth-child(even) td:first-child{background:#f4f8f9}
+.detail-table tbody tr:hover td:first-child{background:#e9f5f2}
+@media (max-width:980px){.report-shell{grid-template-columns:1fr;padding:14px}.sidebar{position:static;
+max-height:none}.report-main{margin-top:4px}.report-hero{padding:24px}.report-hero h1{font-size:26px}}
+@media print{@page{size:A4 landscape;margin:9mm}
+body{background:#fff}.report-shell{display:block;max-width:none;padding:0}.sidebar{display:none}
+.report-main{margin:0}.report-language:not(:first-child){page-break-before:always}
+.report-hero{padding:16px;border-radius:0;box-shadow:none}.report-hero h1{font-size:22px}
+.content-card{margin-top:10px;padding:8px 0;border:0;box-shadow:none;break-inside:auto}
+.table-scroll{overflow:visible;border:0}table{width:100%;font-size:8px}th,td{padding:4px 5px}
+th{position:static;color:var(--ink);background:#dce8eb}.detail-table td:first-child{position:static}
+tr{break-inside:avoid}thead{display:table-header-group}}
 </style>"""
+
+
+def html_sidebar(stream, selected, status, meta):
+    lang = selected[0]
+    stream.write('<aside class="sidebar"><div class="brand">')
+    stream.write('<div class="brand-mark">R</div><div>')
+    stream.write('<div class="brand-title">RandomnessLab</div>')
+    stream.write(f'<div class="brand-sub">v{escape(meta["version"])}</div></div></div>')
+    stream.write(f'<section class="sidebar-card"><h2>{tr("info", lang)}</h2><dl class="info-list">')
+    info = (
+        ("app", f'v{meta["version"]}'),
+        ("generated", timestamp()),
+        ("files", len(meta["sources"])),
+        ("count", f'{meta["completed"]} / {meta["total"]}'),
+        ("test", len(meta["tests"])),
+        ("mode", tr("preview" if meta["preview"] else "all", lang)),
+        ("state", tr(status, lang)),
+    )
+    for key, value in info:
+        stream.write(f"<dt>{tr(key, lang)}</dt><dd>{escape(str(value))}</dd>")
+    stream.write("</dl></section>")
+    stream.write(f'<section class="sidebar-card"><h2>{tr("languages", lang)}</h2><div class="language-grid">')
+    for report_lang, name in enumerate(LANGUAGE_NAMES):
+        if report_lang in selected:
+            stream.write(
+                f'<a class="language-button" href="#{LANGUAGES[report_lang]}">{name}</a>')
+        else:
+            stream.write(f'<span class="language-disabled">{name}</span>')
+    stream.write("</div></section>")
+    stream.write(f'<section class="sidebar-card"><h2>{tr("contents", lang)}</h2>')
+    for report_lang in selected:
+        code = LANGUAGES[report_lang]
+        stream.write(f'<div class="toc-group"><a class="toc-language" href="#{code}">{LANGUAGE_NAMES[report_lang]}</a>')
+        for index, key in enumerate(("run", "sources", "settings", "summary", "details")):
+            active = " active" if report_lang == selected[0] and index == 0 else ""
+            stream.write(
+                f'<a class="toc-link{active}" data-toc-target="{code}-{key}" href="#{code}-{key}">'
+                f'{tr(key, report_lang)}</a>')
+        stream.write("</div>")
+    stream.write("</section></aside>")
 
 
 def html_language_section(stream, connection, run_id, status, meta, lang):
     statuses, verdict, sections, detail_headers = report_sections(
         connection, run_id, status, meta, lang)
-    stream.write(f'<section class="language-section" id="{LANGUAGES[lang]}" lang="{LANGUAGES[lang]}">')
-    stream.write(f"<h1>{tr('title', lang)}</h1><h2>{tr('conclusion', lang)}</h2>")
-    stream.write(f"<p><strong>{escape(verdict)}</strong> · {escape(' · '.join(statuses))}</p>")
-    stream.write(f"<p>{tr('batch', lang)}</p><p>{tr('meaning', lang)}</p>")
+    code = LANGUAGES[lang]
+    stream.write(f'<section class="report-language" id="{code}" lang="{code}">')
+    stream.write('<header class="report-hero">')
+    stream.write(
+        f'<div class="eyebrow">{LANGUAGE_NAMES[lang]} · v{escape(meta["version"])}'
+        f' · {tr("conclusion", lang)}</div>')
+    stream.write(f"<h1>{tr('title', lang)}</h1>")
+    stream.write('<div class="verdict-line">')
+    stream.write(f'<span class="verdict-main">{escape(verdict)}</span>')
+    for status_text in statuses:
+        stream.write(f'<span class="status-chip">{escape(status_text)}</span>')
+    stream.write("</div>")
+    stream.write(f'<p class="scope-note">{tr("batch", lang)}<br>{tr("meaning", lang)}</p>')
+    stream.write("</header>")
     for key, headings, records in sections:
+        table_class = {
+            "run": "meta-table", "sources": "source-table",
+            "settings": "settings-table", "summary": "summary-table",
+        }[key]
+        stream.write(f'<section class="content-card" id="{code}-{key}">')
         stream.write(f"<h2>{tr(key, lang)}</h2>")
-        html_table(stream, headings, records)
+        html_table(stream, headings, records, table_class)
+        stream.write("</section>")
+    stream.write(f'<section class="content-card" id="{code}-details">')
     stream.write(f"<h2>{tr('details', lang)}</h2>")
-    html_table(stream, detail_headers, details(rows(connection, run_id), meta, lang))
+    html_table(stream, detail_headers, details(rows(connection, run_id), meta, lang), "detail-table")
+    stream.write("</section>")
     stream.write("</section>")
 
 
@@ -283,18 +395,25 @@ def export(path, db, run_id, status, meta, lang=0, languages=None):
             return (path, *csv_paths)
 
         with path.open("w", encoding="utf-8") as stream:
-            multilingual = len(selected) > 1
-            stream.write(f'<!doctype html><html lang="{LANGUAGES[selected[0]]}"><meta charset="utf-8">')
-            stream.write(f"<title>{tr('title', selected[0])}</title>")
-            stream.write(html_style(multilingual) + "<body>")
-            if multilingual:
-                stream.write('<nav class="language-nav">')
-                for report_lang in selected:
-                    stream.write(
-                        f'<a href="#{LANGUAGES[report_lang]}">{LANGUAGE_NAMES[report_lang]}</a>')
-                stream.write("</nav>")
+            stream.write(f'<!doctype html><html lang="{LANGUAGES[selected[0]]}"><head>')
+            stream.write('<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">')
+            stream.write(f"<title>{tr('title', selected[0])}</title>{html_style()}</head><body>")
+            stream.write('<div class="report-shell">')
+            html_sidebar(stream, selected, status, meta)
+            stream.write('<main class="report-main">')
             for report_lang in selected:
                 html_language_section(
                     stream, connection, run_id, status, meta, report_lang)
-            stream.write("</body></html>")
+            stream.write("</main></div>")
+            stream.write("""<script>
+const links=[...document.querySelectorAll('[data-toc-target]')];
+const byId=new Map(links.map(link=>[link.dataset.tocTarget,link]));
+if('IntersectionObserver'in window){
+const observer=new IntersectionObserver(entries=>{
+for(const entry of entries){if(!entry.isIntersecting)continue;
+links.forEach(link=>link.classList.remove('active'));
+const active=byId.get(entry.target.id);if(active)active.classList.add('active');}
+},{rootMargin:'-15% 0px -70% 0px',threshold:0});
+document.querySelectorAll('.content-card[id]').forEach(section=>observer.observe(section));}
+</script></body></html>""")
         return (path,)
