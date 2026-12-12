@@ -6,14 +6,15 @@ from pathlib import Path
 from .catalog import STANDARDS, TESTS
 from .engine import DB, Run
 from .inputs import FORMATS
-from .report import LANGUAGES, export
+from .report import LANGUAGES, REPORT_FORMATS, export_report
 
 
 def main(arguments):
     parser = argparse.ArgumentParser(prog="RandomnessLab --batch")
     parser.add_argument("files", nargs="+", type=Path)
-    parser.add_argument("--output", required=True, type=Path, help="Report path (.html or .docx)")
+    parser.add_argument("--output", required=True, type=Path, help="Report path (.html, .pdf or .docx)")
     parser.add_argument("--format", choices=FORMATS, default="auto")
+    parser.add_argument("--report-format", choices=REPORT_FORMATS)
     parser.add_argument("--standard", choices=(*STANDARDS, "all"), default="nist")
     parser.add_argument("--language", choices=LANGUAGES, default="zh")
     parser.add_argument("--languages", help="Comma-separated report languages, e.g. zh,en,fr")
@@ -23,8 +24,13 @@ def main(arguments):
     args = parser.parse_args(arguments)
     if not 1 <= args.bits <= 20_000_000 or not 1 <= args.workers <= 16:
         parser.error("--bits must be 1–20,000,000 and --workers must be 1–16")
-    if args.output.suffix.lower() not in {".html", ".docx"}:
-        parser.error("--output must end in .html or .docx")
+    output_format = args.report_format
+    if not output_format:
+        output_format = {
+            ".html": "html", ".pdf": "pdf", ".docx": "docx",
+        }.get(args.output.suffix.lower())
+    if not output_format:
+        parser.error("--output must end in .html, .pdf or .docx, or use --report-format")
     if args.languages:
         report_languages = [item.strip() for item in args.languages.split(",") if item.strip()]
         if not report_languages or any(item not in LANGUAGES for item in report_languages):
@@ -41,6 +47,8 @@ def main(arguments):
             status, metadata = value
             if status != "finished":
                 raise RuntimeError(metadata.get("error", status))
-            export(args.output, DB, run.id, status, metadata, languages=language_indices)
+            export_report(
+                args.output, DB, run.id, status, metadata,
+                languages=language_indices, output_format=output_format)
 
     run.execute(emit)

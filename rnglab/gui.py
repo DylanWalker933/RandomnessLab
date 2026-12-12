@@ -12,7 +12,7 @@ from .catalog import STANDARDS, TESTS, VERSION
 from .engine import DB, Run, connect, rows, summarize
 from .i18n import LANGUAGE_NAMES, localize_error, text
 from .model import decision
-from .report import export, fmt, note, tr
+from .report import export_report, fmt, note, tr
 from .resources import resource_path
 
 
@@ -687,7 +687,7 @@ class App:
                 idx += 1
 
     def choose_report_languages(self):
-        result = {"languages": None}
+        result = {"languages": None, "format": "html"}
         dialog = tk.Toplevel(self.root)
         dialog.title(self.t("export_language_title"))
         dialog.configure(background=BG)
@@ -711,6 +711,23 @@ class App:
             check.pack(side="left", padx=(0, 16))
             variables.append(variable)
 
+        format_frame = ttk.Frame(card, style="Card.TFrame")
+        format_frame.pack(fill="x", pady=(14, 0))
+        ttk.Label(
+            format_frame, text=self.t("output_format"), style="Card.TLabel").pack(
+                side="left")
+        format_options = (
+            ("html", "output_html"),
+            ("pdf", "output_pdf"),
+            ("html_pdf", "output_html_pdf"),
+            ("docx", "output_word"),
+        )
+        format_value = tk.StringVar(value=self.t("output_html"))
+        format_box = ttk.Combobox(
+            format_frame, textvariable=format_value, state="readonly", width=22,
+            values=[self.t(key) for _, key in format_options])
+        format_box.pack(side="left", padx=(10, 0))
+
         buttons = ttk.Frame(card, style="Card.TFrame")
         buttons.pack(fill="x", pady=(16, 0))
 
@@ -725,6 +742,8 @@ class App:
                     parent=dialog)
                 return
             result["languages"] = selected
+            result["format"] = next(
+                code for code, key in format_options if self.t(key) == format_value.get())
             dialog.destroy()
 
         ttk.Button(buttons, text=self.t("cancel"), command=cancel).pack(side="right")
@@ -741,16 +760,24 @@ class App:
         dialog.grab_set()
         dialog.focus_set()
         self.root.wait_window(dialog)
-        return result["languages"]
+        if result["languages"] is None:
+            return None
+        return result["languages"], result["format"]
 
     def export(self):
-        languages = self.choose_report_languages()
-        if not languages:
+        options = self.choose_report_languages()
+        if not options:
             return
+        languages, output_format = options
+        if output_format == "pdf":
+            extension, filetypes = ".pdf", [("PDF", "*.pdf")]
+        elif output_format == "docx":
+            extension, filetypes = ".docx", [(self.t("word_report"), "*.docx")]
+        else:
+            extension, filetypes = ".html", [(self.t("html_report"), "*.html")]
         filename = filedialog.asksaveasfilename(
             title=self.t("export_dialog_title"), initialfile="Randomness-Report",
-            defaultextension=".html",
-            filetypes=[(self.t("html_report"), "*.html"), (self.t("word_report"), "*.docx")])
+            defaultextension=extension, filetypes=filetypes)
         if filename:
             status, meta, run_id = self.result
             self.exporting = True
@@ -758,12 +785,14 @@ class App:
             self.start_button.state(["disabled"])
             self.status.set(self.t("status_generating"))
             Thread(target=self.write_report,
-                   args=(filename, run_id, status, meta, languages), daemon=True).start()
+                   args=(filename, run_id, status, meta, languages, output_format),
+                   daemon=True).start()
 
-    def write_report(self, filename, run_id, status, meta, languages):
+    def write_report(self, filename, run_id, status, meta, languages, output_format):
         try:
-            self.emit("exported", export(
-                filename, DB, run_id, status, meta, languages=languages))
+            self.emit("exported", export_report(
+                filename, DB, run_id, status, meta, languages=languages,
+                output_format=output_format))
         except Exception as error:
             self.emit("export_error", str(error))
 

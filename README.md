@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-v1.1.1-087d6d?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-v1.1.2-087d6d?style=flat-square">
   <img alt="Windows x64" src="https://img.shields.io/badge/platform-Windows%20x64-214b62?style=flat-square">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white">
   <img alt="Tests" src="https://img.shields.io/badge/tests-6%20passed-2f9e73?style=flat-square">
@@ -63,7 +63,8 @@ flowchart LR
 | 结果缓存 | 缓存绑定样本哈希、位长、检测项和实现版本，可在后续运行中复用。 |
 | 三语界面 | 中文、English、Français 全局切换，按钮、检测项、状态和提示同步更新。 |
 | 多语种报告 | 导出时可独立选择一个、两个或全部三个语种。 |
-| 完整报告 | HTML 包含导览栏、全部汇总和逐样本明细；Word 按语种分节。 |
+| 数据集分节 | 多个输入文件分别展示来源、批量结果和逐样本明细。 |
+| 完整报告 | HTML/PDF 包含导览栏、全部汇总和逐样本明细；Word 按语种分节。 |
 | 离线运行 | Python、统计库和运行依赖随便携 EXE 打包，不依赖联网。 |
 
 ## 检测标准
@@ -101,8 +102,19 @@ HTML 报告采用左侧固定导览栏与右侧内容卡片布局：
 - 显示软件版本、生成时间、文件数、样本数、检测项数、运行模式和状态。
 - 提供中文、English、Français 跳转按钮。
 - 按语种列出运行信息、数据来源、检测配置、批量结果与逐样本明细入口。
+- 多个输入文件分别成节，左侧导览可直接跳转到 D1、D2 等数据集。
 - 表格使用独立横向滚动、固定表头和隔行底色，避免宽表撑乱页面。
+- 未通过检测使用低饱和度底色和细微侧边标记，便于观察但不会过度抢眼。
 - 打印时会自动隐藏导览栏并切换为横向 A4 排版。
+
+### PDF
+
+HTML 和 PDF 使用同一套报告内容和样式。导出时可选择：
+
+- HTML 报告
+- PDF 报告
+- HTML + PDF 报告
+- Word 摘要 + CSV
 
 ### Word 与 CSV
 
@@ -117,7 +129,7 @@ HTML 报告采用左侧固定导览栏与右侧内容卡片布局：
 4. 在 NIST、国密和 BSI 页签中勾选需要执行的检测项。
 5. 点击“开始检测”。可先勾选“仅预检前 10 个样本”快速验证流程。
 6. 查看“批量汇总”和“逐样本明细”。
-7. 点击“导出报告”，勾选目标语种，再选择 HTML 或 Word 格式。
+7. 点击“导出报告”，勾选目标语种，再选择 HTML、PDF、HTML + PDF 或 Word 格式。
 
 > [!TIP]
 > 首次启动时需要解包运行依赖，窗口可能稍后出现。后续重复检测同样数据时，程序会优先复用已提交的缓存结果。
@@ -150,7 +162,8 @@ Start-Process -FilePath .\RandomnessLab.exe -Wait -ArgumentList `
 | `--bits 1000000` | 设置每段比特数。 |
 | `--workers 4` | 设置并行进程数。 |
 | `--keep-tail` | 保留不足一段的尾部。 |
-| `--output report.html` | 输出 HTML 或 DOCX。 |
+| `--output report.html` | 输出 HTML、PDF 或 DOCX。 |
+| `--report-format html` | 可选 `html`、`pdf`、`html_pdf` 或 `docx`。 |
 
 ## 从源码构建
 
@@ -184,7 +197,7 @@ artifacts/
 也可显式指定版本：
 
 ```powershell
-.\build.ps1 -Version 1.1.1
+.\build.ps1 -Version 1.1.2
 ```
 
 ## 项目结构
@@ -224,6 +237,7 @@ python -m unittest discover -v
 - 暂停、恢复、缓存与重复运行。
 - 中文、英文、法文报告生成。
 - 单语种、双语种和三语种报告结构。
+- 多数据集分节与未通过项标记。
 - 程序图标资源完整性。
 
 额外验证：

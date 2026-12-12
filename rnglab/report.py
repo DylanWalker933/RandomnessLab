@@ -4,7 +4,12 @@ from contextlib import closing
 import csv
 from html import escape
 import json
+import os
 from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+import time
 
 from .catalog import TESTS
 from .engine import connect, rows, summarize, timestamp
@@ -22,6 +27,10 @@ LABELS = {
     "sources": ("数据来源与哈希", "Data sources and hashes", "Sources et empreintes"),
     "settings": ("标准与检测配置", "Standards and settings", "Normes et paramètres"),
     "summary": ("批量结果", "Batch results", "Résultats par lot"),
+    "datasets": ("按数据集结果", "Results by dataset", "Résultats par jeu de données"),
+    "dataset": ("数据集", "Dataset", "Jeu de données"),
+    "field": ("项目", "Field", "Champ"),
+    "value": ("内容", "Value", "Valeur"),
     "details": ("逐样本结果", "Per-sample results", "Résultats par échantillon"),
     "id": ("样本编号", "Sample ID", "Échantillon"),
     "file": ("文件", "File", "Fichier"),
@@ -84,6 +93,7 @@ LABELS = {
     "word_csv": ("逐样本统计量、P 值、参数与哈希见同名明细 CSV。",
                  "See the accompanying CSV for per-sample statistics, p-values, parameters and hashes.",
                  "Consulter le fichier CSV associé pour les statistiques, valeurs p, paramètres et empreintes par échantillon."),
+    "no_records": ("暂无已完成样本", "No completed samples", "Aucun échantillon terminé"),
 }
 DETAIL_KEYS = ("id", "file", "offset", "length", "sha", "standard", "test", "part",
                "stat", "p", "state", "parameters", "reason")
@@ -95,6 +105,7 @@ FORMAT_NAMES = {
     "bits": ("01 文本", "ASCII bits", "Bits ASCII"),
     "hex": ("十六进制文本", "Hexadecimal text", "Texte hexadécimal"),
 }
+REPORT_FORMATS = ("html", "pdf", "html_pdf", "docx")
 
 
 def tr(key, lang=0):
@@ -120,7 +131,7 @@ def metadata_rows(meta, status, lang):
     )]
 
 
-def details(records, meta, lang):
+def detail_records(records, meta, lang):
     sources = {source["id"]: source["path"] for source in meta["sources"]}
     for sample, tests in records:
         for test, outcome in tests.items():
@@ -128,30 +139,55 @@ def details(records, meta, lang):
             alpha = 0.01 if family == "gm" else meta["alpha"]
             parameters = json.dumps(outcome["parameters"], ensure_ascii=False, separators=(", ", ": "))
             for metric in outcome["metrics"]:
-                yield (sample["id"], sources[sample["file_id"]], sample["offset"], sample["length"],
-                       sample["sha256"], meta["standards"][family], TESTS[test].names[lang],
-                       metric["key"], fmt(metric["statistic"]), fmt(metric["p"]),
-                       tr(decision(metric, alpha), lang), parameters, note(metric["reason"], lang))
+                state = decision(metric, alpha)
+                yield state, (sample["id"], sources[sample["file_id"]], sample["offset"],
+                              sample["length"], sample["sha256"], meta["standards"][family],
+                              TESTS[test].names[lang], metric["key"], fmt(metric["statistic"]),
+                              fmt(metric["p"]), tr(state, lang), parameters,
+                              note(metric["reason"], lang))
+
+
+def details(records, meta, lang):
+    for _, row in detail_records(records, meta, lang):
+        yield row
+
+
+def details_with_state(records, meta, lang):
+    return detail_records(records, meta, lang)
+
+
+def batch_row(row, meta, lang):
+    test = row["test"]
+    rate = row["passed"] / row["n"] if row["n"] else None
+    return (row["length"], meta["standards"][test.split(".", 1)[0]], TESTS[test].names[lang],
+            tr("all_parts", lang) if row["part"] == "ALL" else row["part"], row["passed"], row["n"],
+            row["missing"], "—" if rate is None else f"{rate:.2%}",
+            "—" if row["minimum"] is None else f'{row["minimum"]:.2%}',
+            fmt(row["uniformity"]), tr(row["state"], lang))
 
 
 def batch_rows(summary, meta, lang):
     for row in summary:
-        test = row["test"]
-        rate = row["passed"] / row["n"] if row["n"] else None
-        yield (row["length"], meta["standards"][test.split(".", 1)[0]], TESTS[test].names[lang],
-               tr("all_parts", lang) if row["part"] == "ALL" else row["part"], row["passed"], row["n"], row["missing"],
-               "—" if rate is None else f"{rate:.2%}",
-               "—" if row["minimum"] is None else f'{row["minimum"]:.2%}',
-               fmt(row["uniformity"]), tr(row["state"], lang))
+        yield batch_row(row, meta, lang)
 
 
-def html_table(stream, headers, records, class_name=""):
+def batch_rows_with_state(summary, meta, lang):
+    for row in summary:
+        yield row["state"], batch_row(row, meta, lang)
+
+
+def html_table(stream, headers, records, class_name="", with_state=False):
     stream.write(f'<div class="table-scroll"><table class="{class_name}"><thead><tr>')
     for heading in headers:
         stream.write(f"<th>{escape(str(heading))}</th>")
     stream.write("</tr></thead><tbody>\n")
     for record in records:
-        stream.write("<tr>" + "".join(f"<td>{escape(str(cell))}</td>" for cell in record) + "</tr>\n")
+        state = None
+        if with_state:
+            state, record = record
+        row_class = f' class="state-{escape(str(state))}"' if state in {"pass", "fail", "na"} else ""
+        stream.write(f"<tr{row_class}>" + "".join(
+            f"<td>{escape(str(cell))}</td>" for cell in record) + "</tr>\n")
     stream.write("</tbody></table></div>\n")
 
 
@@ -197,7 +233,43 @@ def report_sections(connection, run_id, status, meta, lang):
         ("settings", labels(("standard", "test")), settings),
         ("summary", labels(SUMMARY_KEYS), list(batch_rows(summary, meta, lang))),
     ]
-    return statuses, verdict, sections, detail_headers
+    return statuses, verdict, sections, detail_headers, summary
+
+
+def dataset_ranges(meta):
+    cursor = 0
+    completed = meta["total"]
+    for source in meta["sources"]:
+        available = min(source["samples"], max(0, completed - cursor))
+        start = cursor + 1
+        end = cursor + available
+        yield source, start, end
+        cursor += source["samples"]
+
+
+def dataset_records(connection, run_id, start, end):
+    if start > end:
+        return
+    for record, tests in connection.execute(
+            "SELECT meta,tests FROM samples WHERE run=? AND sample BETWEEN ? AND ? "
+            "ORDER BY sample", (run_id, start, end)):
+        yield json.loads(record), json.loads(tests)
+
+
+def dataset_label(source):
+    return f'D{source["id"]} · {Path(source["path"]).name}'
+
+
+def dataset_meta_rows(source, lang):
+    return [
+        (tr("dataset", lang), f'D{source["id"]}'),
+        (tr("file", lang), source["path"]),
+        (tr("format", lang), FORMAT_NAMES[source["format"]][lang]),
+        (tr("length", lang), source["bits"]),
+        (tr("count", lang), source["samples"]),
+        (tr("dropped", lang), source["dropped"]),
+        (tr("sha", lang), source["sha256"]),
+    ]
 
 
 def html_style():
@@ -260,6 +332,18 @@ tbody tr:last-child td{border-bottom:0}.meta-table td:first-child{width:190px;fo
 background:#fff;box-shadow:1px 0 0 #e1eaed}.detail-table thead th:first-child{z-index:3;background:#214b62}
 .detail-table tbody tr:nth-child(even) td:first-child{background:#f4f8f9}
 .detail-table tbody tr:hover td:first-child{background:#e9f5f2}
+tbody tr.state-fail{background:#fbf4f3}
+tbody tr.state-fail:hover{background:#f6eae8}
+.detail-table tbody tr.state-fail td:first-child{background:#fbf4f3;box-shadow:inset 3px 0 #ad7f7b}
+.detail-table tbody tr.state-fail:hover td:first-child{background:#f6eae8}
+.dataset-block{margin-top:22px;padding-top:22px;border-top:1px solid #dce7ea;scroll-margin-top:18px}
+.dataset-block:first-of-type{margin-top:8px;padding-top:8px;border-top:0}
+.dataset-header{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px}
+.dataset-badge{display:inline-grid;place-items:center;min-width:42px;padding:5px 8px;border-radius:8px;
+background:var(--teal-soft);color:#086558;font-size:11px;font-weight:800}
+.dataset-title{font-size:17px;font-weight:800;color:#15384a}.dataset-path{color:var(--muted);font-size:11px;
+overflow-wrap:anywhere}.dataset-subtitle{margin:18px 0 9px;color:#28546a;font-size:14px}
+.dataset-empty{padding:18px;border:1px dashed #c9dade;border-radius:10px;color:var(--muted);background:#f7fafb}
 @media (max-width:980px){.report-shell{grid-template-columns:1fr;padding:14px}.sidebar{position:static;
 max-height:none}.report-main{margin-top:4px}.report-hero{padding:24px}.report-hero h1{font-size:26px}}
 @media print{@page{size:A4 landscape;margin:9mm}
@@ -269,7 +353,8 @@ body{background:#fff}.report-shell{display:block;max-width:none;padding:0}.sideb
 .content-card{margin-top:10px;padding:8px 0;border:0;box-shadow:none;break-inside:auto}
 .table-scroll{overflow:visible;border:0}table{width:100%;font-size:8px}th,td{padding:4px 5px}
 th{position:static;color:var(--ink);background:#dce8eb}.detail-table td:first-child{position:static}
-tr{break-inside:avoid}thead{display:table-header-group}}
+tr{break-inside:avoid}thead{display:table-header-group}.dataset-block{page-break-inside:avoid}
+body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>"""
 
 
@@ -304,17 +389,23 @@ def html_sidebar(stream, selected, status, meta):
     for report_lang in selected:
         code = LANGUAGES[report_lang]
         stream.write(f'<div class="toc-group"><a class="toc-language" href="#{code}">{LANGUAGE_NAMES[report_lang]}</a>')
-        for index, key in enumerate(("run", "sources", "settings", "summary", "details")):
+        for index, key in enumerate(("run", "sources", "settings", "summary", "datasets")):
             active = " active" if report_lang == selected[0] and index == 0 else ""
             stream.write(
                 f'<a class="toc-link{active}" data-toc-target="{code}-{key}" href="#{code}-{key}">'
                 f'{tr(key, report_lang)}</a>')
+        for source, start, end in dataset_ranges(meta):
+            if start > end:
+                continue
+            stream.write(
+                f'<a class="toc-link" data-toc-target="{code}-dataset-{source["id"]}" '
+                f'href="#{code}-dataset-{source["id"]}">{escape(dataset_label(source))}</a>')
         stream.write("</div>")
     stream.write("</section></aside>")
 
 
 def html_language_section(stream, connection, run_id, status, meta, lang):
-    statuses, verdict, sections, detail_headers = report_sections(
+    statuses, verdict, sections, detail_headers, summary = report_sections(
         connection, run_id, status, meta, lang)
     code = LANGUAGES[lang]
     stream.write(f'<section class="report-language" id="{code}" lang="{code}">')
@@ -337,17 +428,50 @@ def html_language_section(stream, connection, run_id, status, meta, lang):
         }[key]
         stream.write(f'<section class="content-card" id="{code}-{key}">')
         stream.write(f"<h2>{tr(key, lang)}</h2>")
-        html_table(stream, headings, records, table_class)
+        if key == "summary":
+            html_table(stream, headings, batch_rows_with_state(
+                summary, meta, lang),
+                table_class, with_state=True)
+        else:
+            html_table(stream, headings, records, table_class)
         stream.write("</section>")
-    stream.write(f'<section class="content-card" id="{code}-details">')
-    stream.write(f"<h2>{tr('details', lang)}</h2>")
-    html_table(stream, detail_headers, details(rows(connection, run_id), meta, lang), "detail-table")
+    stream.write(f'<section class="content-card" id="{code}-datasets">')
+    stream.write(f"<h2>{tr('datasets', lang)}</h2>")
+    for source, start, end in dataset_ranges(meta):
+        stream.write(
+            f'<article class="dataset-block" id="{code}-dataset-{source["id"]}">')
+        stream.write('<div class="dataset-header">')
+        stream.write(f'<span class="dataset-badge">D{source["id"]}</span>')
+        stream.write(
+            f'<div><div class="dataset-title">{escape(Path(source["path"]).name)}</div>'
+            f'<div class="dataset-path">{escape(source["path"])}</div></div></div>')
+        html_table(
+            stream, [tr("field", lang), tr("value", lang)],
+            dataset_meta_rows(source, lang), "meta-table")
+        if start > end:
+            stream.write(f'<div class="dataset-empty">{tr("no_records", lang)}</div>')
+        else:
+            _, dataset_summary = summarize(
+                dataset_records(connection, run_id, start, end), meta)
+            stream.write(f'<h3 class="dataset-subtitle">{tr("summary", lang)}</h3>')
+            html_table(
+                stream, sections[3][1],
+                batch_rows_with_state(dataset_summary, meta, lang),
+                "summary-table", with_state=True)
+            stream.write(f'<h3 class="dataset-subtitle">{tr("details", lang)}</h3>')
+            html_table(
+                stream, detail_headers,
+                details_with_state(dataset_records(connection, run_id, start, end), meta, lang),
+                "detail-table", with_state=True)
+        stream.write("</article>")
+    if not any(start <= end for _, start, end in dataset_ranges(meta)):
+        stream.write(f'<div class="dataset-empty">{tr("no_records", lang)}</div>')
     stream.write("</section>")
     stream.write("</section>")
 
 
 def word_language_section(document, connection, run_id, status, meta, lang):
-    statuses, verdict, sections, detail_headers = report_sections(
+    statuses, verdict, sections, detail_headers, _ = report_sections(
         connection, run_id, status, meta, lang)
     document.add_heading(tr("title", lang), 0)
     document.add_heading(tr("conclusion", lang), 1)
@@ -417,3 +541,83 @@ const active=byId.get(entry.target.id);if(active)active.classList.add('active');
 document.querySelectorAll('.content-card[id]').forEach(section=>observer.observe(section));}
 </script></body></html>""")
         return (path,)
+
+
+def find_pdf_browser():
+    candidates = []
+    for name in ("msedge.exe", "chrome.exe"):
+        found = shutil.which(name)
+        if found:
+            candidates.append(Path(found))
+    locations = (
+        ("PROGRAMFILES(X86)", "Microsoft/Edge/Application/msedge.exe"),
+        ("PROGRAMFILES", "Microsoft/Edge/Application/msedge.exe"),
+        ("LOCALAPPDATA", "Microsoft/Edge/Application/msedge.exe"),
+        ("PROGRAMFILES", "Google/Chrome/Application/chrome.exe"),
+        ("PROGRAMFILES(X86)", "Google/Chrome/Application/chrome.exe"),
+        ("LOCALAPPDATA", "Google/Chrome/Application/chrome.exe"),
+    )
+    for variable, suffix in locations:
+        root = os.environ.get(variable)
+        if root:
+            candidates.append(Path(root) / suffix)
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise RuntimeError("Microsoft Edge or Google Chrome is required to generate a PDF report")
+
+
+def export_pdf(html_path, pdf_path):
+    html_path = Path(html_path).resolve()
+    pdf_path = Path(pdf_path).resolve()
+    pdf_path.parent.mkdir(parents=True, exist_ok=True)
+    browser = find_pdf_browser()
+    with TemporaryDirectory(prefix="rnglab-pdf-") as directory:
+        profile = Path(directory) / "profile"
+        command = [
+            str(browser),
+            "--headless=new",
+            "--disable-gpu",
+            "--hide-scrollbars",
+            "--no-first-run",
+            "--no-pdf-header-footer",
+            f"--user-data-dir={profile}",
+            f"--print-to-pdf={pdf_path}",
+            html_path.as_uri(),
+        ]
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            result = subprocess.run(
+                command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=120, creationflags=creationflags)
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError("PDF generation timed out") from error
+        for _ in range(20):
+            if pdf_path.is_file() and pdf_path.stat().st_size > 0:
+                return pdf_path
+            time.sleep(0.1)
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(detail or "PDF generation did not create a file")
+
+
+def export_report(path, db, run_id, status, meta, languages=None, output_format="html"):
+    if output_format not in REPORT_FORMATS:
+        raise ValueError(f"Unknown report format: {output_format}")
+    path = Path(path)
+    if output_format == "docx":
+        return export(path.with_suffix(".docx"), db, run_id, status, meta,
+                      languages=languages)
+    if output_format == "html":
+        return export(path.with_suffix(".html"), db, run_id, status, meta,
+                      languages=languages)
+    pdf_path = path.with_suffix(".pdf")
+    if output_format == "pdf":
+        with TemporaryDirectory(prefix="rnglab-html-") as directory:
+            temporary_html = Path(directory) / "report.html"
+            export(temporary_html, db, run_id, status, meta, languages=languages)
+            export_pdf(temporary_html, pdf_path)
+        return (pdf_path,)
+    html_path = path.with_suffix(".html")
+    export(html_path, db, run_id, status, meta, languages=languages)
+    export_pdf(html_path, pdf_path)
+    return (html_path, pdf_path)

@@ -12,7 +12,7 @@ from rnglab.catalog import TESTS
 from rnglab.engine import Run, connect, rows, summarize
 from rnglab.i18n import LANGUAGE_NAMES, UI_TEXT, localize_error
 from rnglab.inputs import load, prepare, snapshot
-from rnglab.report import export, selected_languages
+from rnglab.report import export, export_report, selected_languages
 from rnglab.resources import resource_path
 
 
@@ -138,7 +138,7 @@ class EngineTest(unittest.TestCase):
             self.assertIn('class="sidebar"', html)
             self.assertIn('class="table-scroll"', html)
             self.assertIn('id="zh-run"', html)
-            self.assertIn('id="fr-details"', html)
+            self.assertIn('id="fr-datasets"', html)
             self.assertIn('class="language-disabled">English</span>', html)
             outputs = export(
                 root / "report-multilingual.docx", db, run.id, status, meta,
@@ -149,6 +149,29 @@ class EngineTest(unittest.TestCase):
             repeat = Run(files, tests, 1024, False, 0.5, 2, False, db)
             repeat.execute(emit)
             self.assertEqual(finished[1][1]["cached"], 6)
+
+    def test_html_report_separates_datasets_and_marks_failures(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            random_file = root / "random.bin"
+            zero_file = root / "zero.bin"
+            random_file.write_bytes(np.random.default_rng(9).bytes(256))
+            zero_file.write_bytes(bytes(256))
+            db = root / "datasets.sqlite3"
+            files = [(str(random_file), "raw"), (str(zero_file), "raw")]
+            run = Run(files, ["nist.frequency"], 1024, False, 0.01, 1, False, db)
+            finished = []
+            run.execute(lambda event, value: finished.append(value) if event == "finish" else None)
+            status, meta = finished[0]
+            target = root / "datasets.html"
+            export_report(
+                target, db, run.id, status, meta, languages=[0], output_format="html")
+            html = target.read_text(encoding="utf-8")
+            self.assertIn('id="zh-dataset-1"', html)
+            self.assertIn('id="zh-dataset-2"', html)
+            self.assertIn("random.bin", html)
+            self.assertIn("zero.bin", html)
+            self.assertIn('class="state-fail"', html)
 
 
 if __name__ == "__main__":

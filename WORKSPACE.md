@@ -1,6 +1,6 @@
 # 工作区与版本隔离
 
-当前开发版本：`v1.1.1`。
+当前开发版本：`v1.1.2`。
 
 ## 目录职责
 
@@ -17,19 +17,19 @@
 从工作区根目录为新版本建立独立分支和工作树：
 
 ```powershell
-.\tools\New-Version.ps1 1.1.1
-Set-Location .\versions\v1.1.1
+.\tools\New-Version.ps1 1.1.2
+Set-Location .\versions\v1.1.2
 ```
 
-新版本在 `versions/v1.1.1` 中修改和测试，分支名为 `release/v1.1.1`。发布前同步更新 `rnglab/catalog.py`、`快速开始.txt` 和必要文档中的版本号。
+新版本在 `versions/v1.1.2` 中修改和测试，分支名为 `release/v1.1.2`。发布前同步更新 `rnglab/catalog.py`、`快速开始.txt` 和必要文档中的版本号。
 
 构建会读取 `rnglab/catalog.py` 中的版本号，并写入：
 
 ```text
-artifacts/v1.1.1/
+artifacts/v1.1.2/
   build/
   dist/
-    RandomnessLab-v1.1.1.zip
+    RandomnessLab-v1.1.2.zip
 ```
 
 可通过以下命令查看所有工作树及其当前提交：
