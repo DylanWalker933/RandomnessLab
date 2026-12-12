@@ -1,9 +1,9 @@
 {
-  "productName":"RandomnessLab", "version":"2.0.0-alpha.5", "identifier":"com.randomnesslab.desktop",
+  "productName":"RandomnessLab", "version":"2.0.0-beta.1", "identifier":"com.randomnesslab.desktop",
   "build":{"frontendDist":"../dist","beforeBuildCommand":"npm run build"},
   "app": {
     "windows":[{"title":"RandomnessLab", "width":1350,"height":860,"minWidth":990,"minHeight":660,"center":true}],
     "security":{"csp":"default-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost 'self'; frame-src 'self' about:; object-src 'none'"}
   },
-  "bundle":{"active":true,"targets":["nsis"],"icon":["../assets/RandomnessLab.ico"],"resources":["engine/"],"windows":{"webviewInstallMode":{"type":"skip"}}}
+  "bundle":{"active":true,"targets":["nsis"],"icon":["../assets/RandomnessLab.ico"],"resources":["engine/"],"windows":{"webviewInstallMode":{"type":"skip"},"nsis":{"languages":["SimpChinese","English","French"],"displayLanguageSelector":true}}}
 }

@@ -17,7 +17,7 @@ git archive --format=zip -o "$folder/source.zip" HEAD
 Copy-Item "$release/RandomnessLab.exe" $dist
 Copy-Item -Recurse "$release/engine" $dist
 tar.exe -a -cf "$dist/RandomnessLab-$ver.zip" -C $dist RandomnessLab.exe engine
-if ($Installer) { Copy-Item "$release/bundle/nsis/*-setup.exe" $dist }
+if ($Installer) { Copy-Item "$release/bundle/nsis/*_$($ver.Substring(1))_x64-setup.exe" $dist }
 $hashes = Get-FileHash "$dist/*.zip","$folder/source.zip","$dist/*.exe" | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" }
 @("RandomnessLab $ver",$Notes,(git rev-parse HEAD),'SHA-256')+$hashes | Set-Content -Encoding UTF8 -LiteralPath "$folder/版本记录.txt"
 Get-Content "$folder/版本记录.txt"
