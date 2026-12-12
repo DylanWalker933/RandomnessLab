@@ -1,6 +1,6 @@
 # 随机数随机性检测平台 · 阶段一
 
-在 Windows x64 上解压便携 ZIP 后，双击 `RandomnessLab.exe`。文件导入、样本切分和报表导出见 `快速开始.txt`。本地构建生成 `dist/RandomnessLab-Windows-x64.zip`，发布附件按版本命名，例如 `RandomnessLab-v1.0.0.zip`。
+在 Windows x64 上解压便携 ZIP 后，双击 `RandomnessLab.exe`。文件导入、样本切分和报表导出见 `快速开始.txt`。本地构建按版本生成 `artifacts/v<版本>/dist/RandomnessLab-v<版本>.zip`，不同版本的构建产物互不覆盖。
 
 ## GitHub 发布约定
 
@@ -21,7 +21,7 @@ BSI 草案 §4.6.3 的 T_IRN(2) 列出了互相不一致的频数常数。本版
 ## 源码与验证
 
 - `rnglab/nist.py`、`gm.py` 和 `bsi.py` 注册检测项。新增项提供 ID、中英法名称与返回 `Outcome` 的计算函数。`inputs.py` 验证并打包文件，`engine.py` 按样本并行调度并管理 SQLite，`gui.py` 和 `report.py` 共用检测目录。
-- Windows x64 的 Python 3.14 环境中运行 `./build.ps1` 可重建发布包。构建脚本使用临时目录中的独立 Python 环境。
+- Windows x64 的 Python 3.14 环境中运行 `./build.ps1` 可重建发布包。版本号默认读取 `rnglab/catalog.py` 的 `VERSION`，也可用 `./build.ps1 -Version 1.1.0` 显式指定。构建脚本使用临时目录中的独立 Python 环境，并把源码、SPEC、中间文件和 ZIP 写入对应版本目录。
 - `python -m unittest discover -v` 覆盖输入格式、跨字节切分、各算法基本性质、暂停恢复、缓存和三语报告。
 - 在 STS 2.1.2 用默认参数对 `data/data.pi` 的首 1,000,000 比特执行全部检测后，运行 `python -m tests.verify_sts <STS目录>`。实测 15 项的 188 个 P 值最大绝对差为 `4.81601e-7`。
 - Windows 11 x64 本机从发布 ZIP 解压，以隔离 PATH、6 个进程运行全部 33 项。用 1,000 段各 1,000,000 比特的固定种子伪随机数据，总耗时约 115 秒，含 Word 和 CSV 报告导出。

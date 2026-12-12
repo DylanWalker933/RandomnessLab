@@ -2,6 +2,8 @@ __pycache__/
 *.py[cod]
 /build/
 /dist/
+/artifacts/
+/versions/
 /RandomnessLab.spec
-/大创项目介绍书_随机数随机性检测平台.pdf
-/演示样本_100万比特.bin
+/shared/docs/
+/shared/samples/
