@@ -37,7 +37,7 @@ class App:
         self.root.geometry("1220x830")
         self.root.minsize(970, 690)
         self.root.configure(background=BG)
-        self.window_icon, self.header_icon = self.load_icons()
+        self.window_icon = self.load_window_icon()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.events = SimpleQueue()
         self.files = []
@@ -135,9 +135,8 @@ class App:
             self.status.set(self.t("status_ready"))
             self.totals.configure(text=self.t("waiting"))
 
-    def load_icons(self):
+    def load_window_icon(self):
         window_icon = None
-        header_icon = None
         png_path = resource_path("icon.png")
         ico_path = resource_path("RandomnessLab.ico")
         try:
@@ -146,11 +145,17 @@ class App:
             if png_path.is_file():
                 window_icon = tk.PhotoImage(file=str(png_path))
                 self.root.iconphoto(True, window_icon)
-                factor = max(1, window_icon.width() // 36)
-                header_icon = window_icon.subsample(factor, factor)
         except tk.TclError:
             pass
-        return window_icon, header_icon
+        return window_icon
+
+    def checkbutton(self, parent, text, variable, command=None):
+        return tk.Checkbutton(
+            parent, text=text, variable=variable, command=command,
+            bg="white", fg=INK, activebackground="#edf7f4", activeforeground=INK,
+            disabledforeground=MUTED, selectcolor="white", relief="flat", borderwidth=0,
+            highlightthickness=0, anchor="w", justify="left", padx=2, pady=3,
+            font=("Microsoft YaHei UI", 10))
 
     def configure_style(self):
         style = ttk.Style()
@@ -179,13 +184,12 @@ class App:
     def layout(self):
         masthead = tk.Frame(self.root, bg=DARK, padx=24, pady=16)
         masthead.pack(fill="x")
-        if self.header_icon is not None:
-            tk.Label(masthead, image=self.header_icon, bg=DARK, borderwidth=0).pack(
-                side="left", padx=(0, 12))
+        for column in range(3):
+            masthead.columnconfigure(column, weight=1, uniform="masthead")
         self.language_selector = tk.Frame(
             masthead, bg="#173b50", padx=3, pady=3,
             highlightbackground="#2c6072", highlightthickness=1)
-        self.language_selector.pack(side="left", padx=(0, 18))
+        self.language_selector.grid(row=0, column=0, sticky="w")
         self.language_buttons = {}
         for name in LANGUAGE_NAMES:
             button = tk.Button(
@@ -196,10 +200,10 @@ class App:
             self.language_buttons[name] = button
         self.title_label = tk.Label(masthead, bg=DARK, fg="white",
                                     font=("Microsoft YaHei UI", 22, "bold"))
-        self.title_label.pack(side="left")
+        self.title_label.grid(row=0, column=1)
         self.stage_label = tk.Label(masthead, bg=DARK, fg="#a9dcd4",
                                     font=("Microsoft YaHei UI", 10))
-        self.stage_label.pack(side="right", pady=6)
+        self.stage_label.grid(row=0, column=2, sticky="e", pady=6)
 
         body = ttk.Frame(self.root, padding=(18, 14, 18, 12))
         body.pack(fill="both", expand=True)
@@ -292,10 +296,10 @@ class App:
         options.pack(fill="x")
         self.keep_tail = tk.BooleanVar()
         self.preview = tk.BooleanVar()
-        tail = self.register_text(ttk.Checkbutton(
-            options, variable=self.keep_tail, style="Card.TCheckbutton"), "keep_tail")
-        preview = self.register_text(ttk.Checkbutton(
-            options, variable=self.preview, style="Card.TCheckbutton"), "preview")
+        tail = self.register_text(
+            self.checkbutton(options, "", self.keep_tail), "keep_tail")
+        preview = self.register_text(
+            self.checkbutton(options, "", self.preview), "preview")
         tail.grid(row=0, column=0, sticky="w")
         preview.grid(row=1, column=0, sticky="w")
         self.inputs.extend((add, remove, self.file_list, self.format_box, length, alpha, workers, tail, preview))
@@ -326,8 +330,8 @@ class App:
                 variable = tk.BooleanVar(value=family == "nist")
                 test_key = f"{family}.{test.id}"
                 self.checks[test_key] = variable
-                check = ttk.Checkbutton(tab, text=test.names[self.lang_index], variable=variable,
-                                        style="Card.TCheckbutton", command=self.update_selection)
+                check = self.checkbutton(
+                    tab, test.names[self.lang_index], variable, self.update_selection)
                 self.test_widgets[test_key] = check
                 self.inputs.append(check)
         self.layout_test_widgets()
@@ -647,8 +651,7 @@ class App:
         options.pack(fill="x")
         for index, name in enumerate(LANGUAGE_NAMES):
             variable = tk.BooleanVar(value=index == self.lang_index)
-            check = ttk.Checkbutton(
-                options, text=name, variable=variable, style="Card.TCheckbutton")
+            check = self.checkbutton(options, name, variable)
             check.pack(side="left", padx=(0, 16))
             variables.append(variable)
 
