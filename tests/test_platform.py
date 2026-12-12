@@ -10,8 +10,23 @@ import numpy as np
 from rnglab import bsi, gm, nist
 from rnglab.catalog import TESTS
 from rnglab.engine import Run, connect, rows, summarize
+from rnglab.i18n import LANGUAGE_NAMES, UI_TEXT, localize_error
 from rnglab.inputs import load, prepare, snapshot
 from rnglab.report import export
+
+
+class I18nTest(unittest.TestCase):
+    def test_all_interface_strings_have_three_languages(self):
+        self.assertEqual(len(LANGUAGE_NAMES), 3)
+        for key, translations in UI_TEXT.items():
+            with self.subTest(key=key):
+                self.assertEqual(len(translations), 3)
+                self.assertTrue(all(translations))
+        for test in TESTS.values():
+            self.assertEqual(len(test.names), 3)
+        self.assertEqual(
+            localize_error("sample.bin：文件没有可检测的比特", 1),
+            "sample.bin: The file contains no testable bits")
 
 
 class InputsTest(unittest.TestCase):

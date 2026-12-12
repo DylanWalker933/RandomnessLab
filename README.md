@@ -1,6 +1,6 @@
 # 随机数随机性检测平台 · 阶段一
 
-在 Windows x64 上解压便携 ZIP 后，双击 `RandomnessLab.exe`。文件导入、样本切分和报表导出见 `快速开始.txt`。本地构建按版本生成 `artifacts/v<版本>/dist/RandomnessLab-v<版本>.zip`，不同版本的构建产物互不覆盖。
+在 Windows x64 上解压便携 ZIP 后，双击 `RandomnessLab.exe`。页面左上角可切换中文、English 和 Français，界面、检测项名称与导出报告语言会同步切换。文件导入、样本切分和报表导出见 `快速开始.txt`。本地构建按版本生成 `artifacts/v<版本>/dist/RandomnessLab-v<版本>.zip`，不同版本的构建产物互不覆盖。
 
 ## GitHub 发布约定
 
