@@ -187,18 +187,63 @@ def html_table(stream, headers, records, class_name="", with_state=False):
             state, record = record
         row_class = f' class="state-{escape(str(state))}"' if state in {"pass", "fail", "na"} else ""
         stream.write(f"<tr{row_class}>" + "".join(
-            f"<td>{escape(str(cell))}</td>" for cell in record) + "</tr>\n")
+            f'<td data-label="{escape(str(headers[index]))}">{escape(str(cell))}</td>'
+            for index, cell in enumerate(record)) + "</tr>\n")
     stream.write("</tbody></table></div>\n")
 
 
 def word_table(doc, headers, records):
+    from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Pt, RGBColor
+
     table = doc.add_table(rows=1, cols=len(headers))
-    table.style = "Light Shading Accent 1"
-    for cell, value in zip(table.rows[0].cells, headers):
+    table.style = "Table Grid"
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = True
+
+    def format_cell(cell, value, header=False):
         cell.text = str(value)
+        cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+        tc_pr = cell._tc.get_or_add_tcPr()
+        margins = tc_pr.find(qn("w:tcMar"))
+        if margins is None:
+            margins = OxmlElement("w:tcMar")
+            tc_pr.append(margins)
+        for side, width in (("top", 30), ("bottom", 30), ("left", 60), ("right", 60)):
+            node = margins.find(qn(f"w:{side}"))
+            if node is None:
+                node = OxmlElement(f"w:{side}")
+                margins.append(node)
+            node.set(qn("w:w"), str(width))
+            node.set(qn("w:type"), "dxa")
+        if header:
+            shading = OxmlElement("w:shd")
+            shading.set(qn("w:fill"), "214B62")
+            tc_pr.append(shading)
+            tc_pr.append(OxmlElement("w:noWrap"))
+        for paragraph in cell.paragraphs:
+            paragraph.alignment = 1 if header else 0
+            paragraph.paragraph_format.space_before = Pt(0)
+            paragraph.paragraph_format.space_after = Pt(0)
+            paragraph.paragraph_format.line_spacing = 1.0
+            for run in paragraph.runs:
+                run.font.name = "Times New Roman"
+                run.font.size = Pt(7) if header else Pt(7.5)
+                run.font.bold = header
+                run.font.color.rgb = RGBColor(255, 255, 255) if header else RGBColor(23, 54, 71)
+                run._element.get_or_add_rPr().rFonts.set(qn("w:eastAsia"), "宋体")
+
+    for cell, value in zip(table.rows[0].cells, headers):
+        format_cell(cell, value, header=True)
+    tr_pr = table.rows[0]._tr.get_or_add_trPr()
+    tr_pr.append(OxmlElement("w:tblHeader"))
+    tr_pr.append(OxmlElement("w:cantSplit"))
     for row in records:
-        for cell, value in zip(table.add_row().cells, row):
-            cell.text = str(value)
+        cells = table.add_row().cells
+        for cell, value in zip(cells, row):
+            format_cell(cell, value)
 
 
 def selected_languages(lang=0, languages=None):
@@ -353,7 +398,17 @@ body{background:#fff}.report-shell{display:block;max-width:none;padding:0}.sideb
 .content-card{margin-top:10px;padding:8px 0;border:0;box-shadow:none;break-inside:auto}
 .table-scroll{overflow:visible;border:0}table{width:100%;font-size:8px}th,td{padding:4px 5px}
 th{position:static;color:var(--ink);background:#dce8eb}.detail-table td:first-child{position:static}
-tr{break-inside:avoid}thead{display:table-header-group}.dataset-block{page-break-inside:avoid}
+tr{break-inside:avoid}thead{display:table-header-group}
+.detail-table thead{display:none}.detail-table,.detail-table tbody{display:block;width:100%}
+.detail-table tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px 8px;
+padding:6px;border-bottom:1px solid #d7e4e9}
+.detail-table td{display:block;min-width:0;max-width:none;padding:1px 2px;border:0;
+font-size:6.5px;overflow-wrap:anywhere}
+.detail-table td::before{content:attr(data-label) "：";font-weight:700;color:#365768}
+.detail-table td:nth-child(2),.detail-table td:nth-child(5),
+.detail-table td:nth-child(12),.detail-table td:nth-child(13){grid-column:span 2}
+.detail-table tbody tr.state-fail{background:#fbf4f3}
+.dataset-block{page-break-inside:avoid}
 body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>"""
 
@@ -492,14 +547,23 @@ def export(path, db, run_id, status, meta, lang=0, languages=None):
         if path.suffix.lower() == ".docx":
             from docx import Document
             from docx.enum.section import WD_ORIENT
+            from docx.oxml.ns import qn
             from docx.shared import Cm, Mm, Pt
 
             document = Document()
             section = document.sections[0]
             section.orientation = WD_ORIENT.PORTRAIT
             section.page_width, section.page_height = Mm(210), Mm(297)
-            section.left_margin = section.right_margin = Cm(1.65)
-            document.styles["Normal"].font.size = Pt(9)
+            section.left_margin = section.right_margin = Cm(1.2)
+            section.top_margin = section.bottom_margin = Cm(1.3)
+            for name, size in (("Normal", 8), ("Title", 20), ("Heading 1", 12)):
+                style = document.styles[name]
+                style.font.name = "Times New Roman"
+                style.font.size = Pt(size)
+                style._element.get_or_add_rPr().rFonts.set(qn("w:eastAsia"), "宋体")
+            document.styles["Heading 1"].paragraph_format.space_before = Pt(10)
+            document.styles["Heading 1"].paragraph_format.space_after = Pt(4)
+            document.styles["Heading 1"].paragraph_format.keep_with_next = True
             csv_paths = []
             for index, report_lang in enumerate(selected):
                 if index:

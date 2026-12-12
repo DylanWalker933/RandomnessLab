@@ -130,9 +130,18 @@ class EngineTest(unittest.TestCase):
             self.assertTrue(docx.is_file())
             self.assertIn("Valeur p", csv.read_text(encoding="utf-8-sig"))
             from docx import Document
-            page = Document(docx).sections[0]
+            from docx.oxml.ns import qn
+            word_document = Document(docx)
+            page = word_document.sections[0]
             self.assertAlmostEqual(page.page_width.mm, 210, places=1)
             self.assertAlmostEqual(page.page_height.mm, 297, places=1)
+            header_row = word_document.tables[0].rows[0]
+            self.assertIsNotNone(header_row._tr.find(qn("w:trPr")).find(qn("w:tblHeader")))
+            self.assertIsNotNone(header_row.cells[0]._tc.find(qn("w:tcPr")).find(qn("w:shd")))
+            self.assertEqual(
+                header_row.cells[0].paragraphs[0].runs[0]._element.rPr.rFonts.get(
+                    qn("w:eastAsia")),
+                "宋体")
             multilingual = root / "report-multilingual.html"
             export(multilingual, db, run.id, status, meta, languages=[0, 2])
             html = multilingual.read_text(encoding="utf-8")
@@ -141,6 +150,8 @@ class EngineTest(unittest.TestCase):
             self.assertIn('href="#fr"', html)
             self.assertIn('class="sidebar"', html)
             self.assertIn('class="table-scroll"', html)
+            self.assertIn("data-label=", html)
+            self.assertIn(".detail-table thead{display:none}", html)
             self.assertIn('id="zh-run"', html)
             self.assertIn('id="fr-datasets"', html)
             self.assertIn('class="language-disabled">English</span>', html)
