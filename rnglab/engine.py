@@ -30,25 +30,51 @@ def timestamp():
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def _import_history(connection, previous):
+    # Read one consistent snapshot, including committed WAL frames. Each
+    # version keeps its own cache and any still-running jobs stay in v2.0.0.
+    with closing(sqlite3.connect(previous.as_uri() + '?mode=ro', uri=True)) as old:
+        old.execute('BEGIN')
+        connection.executemany('INSERT INTO runs VALUES (?,?,?)', old.execute(
+            "SELECT id,status,meta FROM runs WHERE status!='running' ORDER BY rowid"))
+        connection.executemany('INSERT INTO samples VALUES (?,?,?,?)', old.execute(
+            "SELECT run,sample,s.meta,tests FROM samples s JOIN runs r ON r.id=s.run WHERE r.status!='running'"))
+
+
 def connect(db):
     db = Path(db)
     db.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db, timeout=20)
     connection.execute("PRAGMA journal_mode=WAL")
-    connection.executescript("""
-    CREATE TABLE IF NOT EXISTS runs (
+    if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
+        return connection
+    try:
+        with connection:
+            connection.execute('BEGIN IMMEDIATE')
+            # A second desktop instance may have initialized the DB in between.
+            if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
+                _create_tables(connection)
+                previous = db.parent.parent / 'v2.0.0' / db.name
+                if db == DB and VERSION == '2.0.1' and previous.is_file():
+                    _import_history(connection, previous.resolve())
+    except Exception:
+        connection.close()
+        raise
+    return connection
+
+
+def _create_tables(connection):
+    connection.execute("""CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY, status TEXT NOT NULL, meta TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS samples (
+    )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS samples (
         run TEXT NOT NULL, sample INTEGER NOT NULL, meta TEXT NOT NULL, tests TEXT NOT NULL,
         PRIMARY KEY (run, sample)
-    );
-    CREATE TABLE IF NOT EXISTS cache (
+    )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS cache (
         version TEXT NOT NULL, hash TEXT NOT NULL, length INTEGER NOT NULL,
         test TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY (version, hash, length, test)
-    );
-    """)
-    return connection
+    )""")
 
 
 def encode(data):

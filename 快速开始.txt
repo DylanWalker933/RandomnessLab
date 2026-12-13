@@ -1,4 +1,6 @@
-RandomnessLab 2.0.0  |  Windows x64
+RandomnessLab 2.0.1  |  Windows x64
+
+首次创建本版数据库时，自动复制 v2.0.0 已结束的检测记录。两个版本之后各自保存新记录。可直接在报告中心选择旧任务重新导出。
 
 完整解压便携包后运行 RandomnessLab.exe，保留旁边的 engine 文件夹。也可以使用安装程序。需要 Microsoft Edge WebView2 运行时，无需另装 Python 或 Rust。生成 PDF 需要 Edge 或 Chrome。
 

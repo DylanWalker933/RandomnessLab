@@ -1,6 +1,6 @@
 """The three report languages share one set of fields and rendering functions."""
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 import csv
 from html import escape
 import json
@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-from tempfile import TemporaryDirectory
+from tempfile import mkdtemp
 import time
 
 from .catalog import TESTS
@@ -674,13 +674,45 @@ def find_pdf_browser():
     raise RuntimeError("Microsoft Edge or Google Chrome is required to generate a PDF report")
 
 
+@contextmanager
+def report_workspace(prefix, parent=None):
+    directory = Path(mkdtemp(prefix=prefix, dir=parent))
+    try:
+        yield directory
+    finally:
+        # Chromium can keep cache handles open after the print process exits.
+        # Cleanup must not mask a print error or invalidate a completed report.
+        for delay in (0, .1, .3, .6):
+            if delay:
+                time.sleep(delay)
+            try:
+                shutil.rmtree(directory)
+                break
+            except FileNotFoundError:
+                break
+            except OSError:
+                continue
+
+
+def _pdf_complete(path):
+    try:
+        with path.open('rb') as stream:
+            if stream.read(5) != b'%PDF-':
+                return False
+            stream.seek(max(0, stream.seek(0, os.SEEK_END) - 1024))
+            return stream.read().rstrip().endswith(b'%%EOF')
+    except (FileNotFoundError, PermissionError):
+        return False
+
+
 def export_pdf(html_path, pdf_path):
     html_path = Path(html_path).resolve()
     pdf_path = Path(pdf_path).resolve()
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
     browser = find_pdf_browser()
-    with TemporaryDirectory(prefix="rnglab-pdf-") as directory:
-        profile = Path(directory) / "profile"
+    with report_workspace('rnglab-pdf-') as directory:
+        profile = directory / 'profile'
+        printed = directory / 'report.pdf'
         command = [
             str(browser),
             "--headless=new",
@@ -689,7 +721,7 @@ def export_pdf(html_path, pdf_path):
             "--no-first-run",
             "--no-pdf-header-footer",
             f"--user-data-dir={profile}",
-            f"--print-to-pdf={pdf_path}",
+            f"--print-to-pdf={printed}",
             html_path.as_uri(),
         ]
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -699,12 +731,20 @@ def export_pdf(html_path, pdf_path):
                 timeout=120, creationflags=creationflags)
         except subprocess.TimeoutExpired as error:
             raise RuntimeError("PDF generation timed out") from error
+        if result.returncode:
+            detail = result.stderr.decode('utf-8', errors='replace').strip()
+            raise RuntimeError(f'PDF generation failed ({result.returncode}): {detail}')
         for _ in range(20):
-            if pdf_path.is_file() and pdf_path.stat().st_size > 0:
+            if _pdf_complete(printed):
+                # The destination may be on another volume. Replace only after
+                # the entire file has been copied successfully on that volume.
+                with report_workspace('rnglab-save-', pdf_path.parent) as staging:
+                    staged = staging / 'report.pdf'
+                    shutil.copyfile(printed, staged)
+                    staged.replace(pdf_path)
                 return pdf_path
             time.sleep(0.1)
-        detail = result.stderr.decode("utf-8", errors="replace").strip()
-        raise RuntimeError(detail or "PDF generation did not create a file")
+        raise RuntimeError('PDF generation did not produce a complete file')
 
 
 def export_report(path, db, run_id, status, meta, languages=None, output_format="html"):
@@ -719,8 +759,8 @@ def export_report(path, db, run_id, status, meta, languages=None, output_format=
                       languages=languages)
     pdf_path = path.with_suffix(".pdf")
     if output_format == "pdf":
-        with TemporaryDirectory(prefix="rnglab-html-") as directory:
-            temporary_html = Path(directory) / "report.html"
+        with report_workspace('rnglab-html-') as directory:
+            temporary_html = directory / 'report.html'
             export(temporary_html, db, run_id, status, meta, languages=languages)
             export_pdf(temporary_html, pdf_path)
         return (pdf_path,)

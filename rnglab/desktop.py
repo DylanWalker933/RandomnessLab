@@ -11,7 +11,7 @@ from .engine import DB, Run, encode, connect, summarize, rows
 from .model import decision
 from .inputs import FORMATS, snapshot, file_format
 from .i18n import UI_TEXT, localize_error
-from .report import LABELS, dataset_ranges, export_report
+from .report import LABELS, dataset_ranges, export_report, report_workspace
 
 
 class SystemLoad:
@@ -120,18 +120,26 @@ def run_query(op, req, db):
                     meta['include_details'] = False
                     export_report(path, db, run_id, status, meta, req['languages'], 'html')
                     return path.read_text(encoding='utf8').partition('<script>')[0] + '</body></html>'
-            with TemporaryDirectory() as directory:
-                import shutil
-                filename = Path(req['path'])
-                outputs = export_report(Path(directory)/filename.name, db, run_id, status, meta,
-                                        req['languages'], req['format'])
-                destinations = [filename.parent / p.name for p in outputs]
-                for dest in destinations:
-                    if dest.exists() and dest != filename:
-                        raise FileExistsError(str(dest))
-                for src, dest in zip(outputs, destinations):
-                    shutil.copyfile(src, dest)
-                return list(map(str, destinations))
+            filename = Path(req['path'])
+            lang = req.get('lang', 0)
+            try:
+                # Stage on the destination volume so each file can be published
+                # without truncating an existing report if the write fails.
+                with report_workspace('rnglab-export-', filename.parent) as directory:
+                    outputs = export_report(directory / filename.name, db, run_id, status, meta,
+                                            req['languages'], req['format'])
+                    destinations = [filename.parent / p.name for p in outputs]
+                    for dest in destinations:
+                        if dest.exists() and dest != filename:
+                            raise FileExistsError(UI_TEXT['error_companion'][lang].format(dest))
+                    for src, dest in zip(outputs, destinations):
+                        if dest == filename:
+                            src.replace(dest)
+                        else:
+                            src.rename(dest)  # Windows refuses to overwrite a companion file.
+                    return list(map(str, destinations))
+            except PermissionError as error:
+                raise PermissionError(UI_TEXT['error_save'][lang].format(filename)) from error
         if op == 'results':
             return results(connection, run_id, meta, req)
         if op == 'sample':
