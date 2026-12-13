@@ -31,10 +31,10 @@ class DesktopTest(unittest.TestCase):
 
     def test_history_snapshot(self):
         old = self.root / 'v2.0.0' / 'results.sqlite3'
-        new = self.root / 'v2.0.1' / 'results.sqlite3'
+        new = self.root / 'v2.0.2' / 'results.sqlite3'
         run = make_run(self.config, old)
         run.execute(lambda *_: None)
-        with closing(connect(old)) as source, patch('rnglab.engine.DB', new), patch('rnglab.engine.VERSION', '2.0.1'):
+        with closing(connect(old)) as source, patch('rnglab.engine.DB', new), patch('rnglab.engine.VERSION', '2.0.2'):
             source.execute("INSERT INTO runs VALUES ('busy','running','{}')")
             source.execute("INSERT INTO runs VALUES ('wal','finished','{}')")
             source.commit()
@@ -84,8 +84,8 @@ class DesktopTest(unittest.TestCase):
         target = self.root / 'old.pdf'
         original = b'%PDF-1.7\noriginal\n%%EOF'
         target.write_bytes(original)
-        with patch('rnglab.report.subprocess.run') as invoke, patch('rnglab.report.time.sleep'):
-            for code, message in [(0, 'complete file'), (1, 'failed')]:
+        with patch('rnglab.report.subprocess.run') as invoke, patch('rnglab.report.PDF_TIMEOUT', 0):
+            for code, message in [(0, 'timed out'), (1, 'failed')]:
                 invoke.return_value = subprocess.CompletedProcess([], code, stderr=b'failure')
                 with self.assertRaisesRegex(RuntimeError, message):
                     export_pdf(self.root/'page.html', target)
@@ -93,6 +93,35 @@ class DesktopTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'timed out'):
                 export_pdf(self.root/'page.html', target)
         self.assertEqual(target.read_bytes(), original)
+
+    @patch('rnglab.report.find_pdf_browser', return_value='browser')
+    def test_detached_print_after_slow_launch(self, browser):
+        target = self.root/'slow.pdf'
+        html = self.root/'input.html'
+        html.write_text('report')
+        clock = 0
+        printed = None
+
+        def launch(command, **kwargs):
+            nonlocal printed
+            printed = Path(next(arg.split('=', 1)[1] for arg in command if arg.startswith('--print-to-pdf=')))
+            return subprocess.CompletedProcess(command, 0, stderr=b'')
+
+        def advance(seconds):
+            nonlocal clock
+            clock += seconds
+            self.assertFalse(target.exists())
+            self.assertTrue(printed.parent.exists())
+            if clock >= 16:
+                printed.write_bytes(b'%PDF-1.7\nfinished\n%%EOF\n')
+            elif clock >= 12:
+                printed.write_bytes(b'%PDF-1.7\npartial')
+
+        with patch('rnglab.report.time.monotonic', side_effect=lambda: clock), \
+                patch('rnglab.report.time.sleep', side_effect=advance), \
+                patch('rnglab.report.subprocess.run', side_effect=launch):
+            export_pdf(html, target)
+        self.assertIn(b'finished', target.read_bytes())
 
     def test_locked_destination(self):
         run = make_run(self.config, self.db)

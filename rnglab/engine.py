@@ -32,7 +32,7 @@ def timestamp():
 
 def _import_history(connection, previous):
     # Read one consistent snapshot, including committed WAL frames. Each
-    # version keeps its own cache and any still-running jobs stay in v2.0.0.
+    # version keeps its own cache and running jobs stay in their original DB.
     with closing(sqlite3.connect(previous.as_uri() + '?mode=ro', uri=True)) as old:
         old.execute('BEGIN')
         connection.executemany('INSERT INTO runs VALUES (?,?,?)', old.execute(
@@ -54,9 +54,12 @@ def connect(db):
             # A second desktop instance may have initialized the DB in between.
             if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
                 _create_tables(connection)
-                previous = db.parent.parent / 'v2.0.0' / db.name
-                if db == DB and VERSION == '2.0.1' and previous.is_file():
-                    _import_history(connection, previous.resolve())
+                if db == DB and VERSION == '2.0.2':
+                    for version in ('v2.0.1', 'v2.0.0'):
+                        previous = db.parent.parent / version / db.name
+                        if previous.is_file():
+                            _import_history(connection, previous.resolve())
+                            break
     except Exception:
         connection.close()
         raise

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-v2.0.1-087d6d?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-v2.0.2-087d6d?style=flat-square">
   <img alt="Windows x64" src="https://img.shields.io/badge/platform-Windows%20x64-214b62?style=flat-square">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white">
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-2f9e73?style=flat-square">
@@ -209,7 +209,7 @@ npm.cmd ci
 - 缓存键包含实现版本、样本哈希、位长和检测项。
 - 暂停在样本粒度生效；已经提交的结果会保留，重新运行时可复用。
 - 运行数据按版本保存在 `%LOCALAPPDATA%\RandomnessLab\v<版本>\results.sqlite3`。数据集列表和备注保存在本机 WebView2 数据中，移出列表不会删除原文件。
-- v2.0.1 首次创建数据库时会从 v2.0.0 只读复制已结束的检测记录和样本。之后两个版本的记录独立保存。
+- v2.0.2 首次建库时只读复制 v2.0.1 已结束的检测记录和样本。若没有 v2.0.1 数据库，则从 v2.0.0 复制。之后各版本的记录独立保存。
 
 ## 测试与验证
 

@@ -705,6 +705,19 @@ def _pdf_complete(path):
         return False
 
 
+PDF_TIMEOUT = 120
+
+
+def _wait_for_pdf(printed, deadline):
+    # On Windows the launcher can exit successfully before the browser has
+    # even loaded the HTML. Keep both the input and profile alive until EOF.
+    while not _pdf_complete(printed):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError('PDF generation timed out')
+        time.sleep(min(.2, remaining))
+
+
 def export_pdf(html_path, pdf_path):
     html_path = Path(html_path).resolve()
     pdf_path = Path(pdf_path).resolve()
@@ -725,26 +738,26 @@ def export_pdf(html_path, pdf_path):
             html_path.as_uri(),
         ]
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        deadline = time.monotonic() + PDF_TIMEOUT
         try:
             result = subprocess.run(
                 command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                timeout=120, creationflags=creationflags)
+                timeout=PDF_TIMEOUT, creationflags=creationflags)
         except subprocess.TimeoutExpired as error:
             raise RuntimeError("PDF generation timed out") from error
         if result.returncode:
             detail = result.stderr.decode('utf-8', errors='replace').strip()
             raise RuntimeError(f'PDF generation failed ({result.returncode}): {detail}')
-        for _ in range(20):
-            if _pdf_complete(printed):
-                # The destination may be on another volume. Replace only after
-                # the entire file has been copied successfully on that volume.
-                with report_workspace('rnglab-save-', pdf_path.parent) as staging:
-                    staged = staging / 'report.pdf'
-                    shutil.copyfile(printed, staged)
-                    staged.replace(pdf_path)
-                return pdf_path
-            time.sleep(0.1)
-        raise RuntimeError('PDF generation did not produce a complete file')
+        _wait_for_pdf(printed, deadline)
+        # The destination may be on another volume. Replace only after
+        # the entire file has been copied successfully on that volume.
+        with report_workspace('rnglab-save-', pdf_path.parent) as staging:
+            staged = staging / 'report.pdf'
+            shutil.copyfile(printed, staged)
+            if not _pdf_complete(staged):
+                raise RuntimeError('Incomplete PDF copy')
+            staged.replace(pdf_path)
+        return pdf_path
 
 
 def export_report(path, db, run_id, status, meta, languages=None, output_format="html"):
