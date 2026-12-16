@@ -10,6 +10,22 @@ from .gm import poker
 from .model import Metric, Outcome, Test, single, unavailable
 
 
+T0_BITS = 65536 * 48
+
+
+def disjointness(path, size):
+    """AIS 20/31 (2011), §189. Test the packed source once, before segmentation."""
+    if size < T0_BITS:
+        return dict(state="na", duplicates=None, required=T0_BITS)
+    with open(path, "rb") as stream:
+        data = stream.read(T0_BITS // 8)
+    if len(data) != T0_BITS // 8:
+        raise OSError("样本快照不完整")
+    distinct = len({data[i:i+6] for i in range(0, len(data), 6)})
+    repeats = 65536 - distinct
+    return dict(state="fail" if repeats else "pass", duplicates=repeats, required=T0_BITS)
+
+
 def raw(bits):
     m = 20000
     if len(bits) < 5 * 2 * m:

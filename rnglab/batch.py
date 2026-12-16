@@ -15,7 +15,8 @@ def main(arguments):
     parser.add_argument("--output", required=True, type=Path, help="Report path (.html, .pdf or .docx)")
     parser.add_argument("--format", choices=FORMATS, default="auto")
     parser.add_argument("--report-format", choices=REPORT_FORMATS)
-    parser.add_argument("--standard", choices=(*STANDARDS, "all"), default="nist")
+    parser.add_argument("--standard", choices=(*STANDARDS, "all", "t0"), default="nist")
+    parser.add_argument("--t0", action="store_true", help="Also screen each source with AIS 31 T0 (2011)")
     parser.add_argument("--language", choices=LANGUAGES, default="zh")
     parser.add_argument("--languages", help="Comma-separated report languages, e.g. zh,en,fr")
     parser.add_argument("--bits", type=int, default=1_000_000)
@@ -40,7 +41,7 @@ def main(arguments):
         language_indices = [LANGUAGES.index(args.language)]
     tests = [key for key in TESTS if args.standard == "all" or key.startswith(args.standard + ".")]
     run = Run([(str(path.resolve()), args.format) for path in args.files],
-              tests, args.bits, args.keep_tail, 0.01, args.workers, False)
+              tests, args.bits, args.keep_tail, 0.01, args.workers, False, t0=args.t0 or args.standard == "t0")
 
     def emit(event, value):
         if event == "finish":

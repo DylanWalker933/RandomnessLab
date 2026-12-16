@@ -15,8 +15,8 @@ UI_TEXT = {
     "workers": ("并行进程", "Worker processes", "Processus de calcul"),
     "keep_tail": ("保留不足一段的尾部", "Keep incomplete final sample",
                   "Conserver le dernier échantillon incomplet"),
-    "preview": ("仅预检前 10 个样本", "Preview first 10 samples only",
-                "Prétester seulement les 10 premiers échantillons"),
+    "preview": ("仅试跑前 10 个样本", "Trial run on first 10 samples only",
+                "Essai sur les 10 premiers échantillons"),
     "standards_title": ("检测标准与项目", "Standards and tests", "Normes et tests"),
     "selected": ("已选 {count} / {total} 项", "Selected {count} / {total} tests",
                  "{count} tests sélectionnés sur {total}"),
@@ -128,6 +128,20 @@ UI_TEXT = {
 }
 
 INPUT_ERROR_TEXT = {
+    "gen_length": ("请选择有效的生成源和比特数", "Choose a valid source and bit length",
+                   "Choisissez une source et une longueur valides"),
+    "gen_seed": ("请输入 1 至 80 个可打印的种子字符", "Enter 1 to 80 printable seed characters",
+                 "Entrez une graine de 1 à 80 caractères imprimables"),
+    "lcg_seed": ("LCG 种子应为 1 至 2147483646 的整数", "Use an LCG seed from 1 to 2147483646",
+                 "La graine LCG doit être un entier entre 1 et 2147483646"),
+    "sha1_seed": ("SHA-1 种子应为 40 位十六进制数", "Use 40 hexadecimal digits for SHA-1",
+                  "Utilisez 40 chiffres hexadécimaux pour SHA-1"),
+    "gen_suffix": ("文件扩展名应为 ", "Use file extension ", "Utilisez l’extension "),
+    "gen_exists": ("文件已存在，请换一个文件名", "File exists. Choose a new name.",
+                   "Ce fichier existe déjà. Choisissez un autre nom."),
+    "reference": ("内置参考样本损坏", "Damaged reference data", "Données de référence corrompues"),
+    "changed": ("生成文件已改变，请移出后重新导入", "Generated file changed. Remove and reimport it.",
+                "Le fichier généré a changé. Retirez-le puis réimportez-le."),
     "bits": ("01 文本只能包含 0、1 和空白字符",
              "01 text may contain only 0, 1 and whitespace",
              "Le texte 01 ne peut contenir que 0, 1 et des espaces"),
@@ -155,6 +169,8 @@ def text(key, lang=0):
 
 def localize_error(message, lang=0):
     value = str(message)
+    if value.startswith(INPUT_ERROR_TEXT["gen_suffix"][0]):
+        return value.replace(INPUT_ERROR_TEXT["gen_suffix"][0], INPUT_ERROR_TEXT["gen_suffix"][lang], 1)
     for translations in INPUT_ERROR_TEXT.values():
         if value == translations[0]:
             return translations[lang]

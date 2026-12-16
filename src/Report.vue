@@ -2,7 +2,15 @@
 import { ref, reactive, watch } from "vue";
 import { save } from "@tauri-apps/plugin-dialog";
 import { ask, lang } from "./api";
-import { history, t, last, langs, reportSource } from "./lab";
+import {
+  history,
+  t,
+  last,
+  langs,
+  reportSource,
+  hasResults,
+  originName,
+} from "./lab";
 const options = reactive({
   sources: [] as number[],
   languages: [lang.value],
@@ -59,12 +67,13 @@ async function generate(view = false) {
 <template>
   <section>
     <select class="w-full" v-model="last" :disabled="pending">
-      <option v-for="x in history.filter((r) => r[2].completed)" :value="x">
+      <option v-for="x in history.filter((r) => hasResults(r[2]))" :value="x">
         {{ x[2].start }} · {{ x[2].sources[0].path.split(/[\\/]/).pop() }} ·
         {{ x[2].completed }} {{ t("sample") }}
+        {{ x[2].t0 ? " · T0" : "" }}
       </option>
     </select>
-    <p v-if="!last?.[2].completed">{{ t("no_records") }}</p>
+    <p v-if="!hasResults(last?.[2])">{{ t("no_records") }}</p>
     <fieldset v-else :disabled="pending">
       <h2 class="mt-5">{{ t("data") }}</h2>
       <div class="scroller">
@@ -72,7 +81,8 @@ async function generate(view = false) {
           ><input type="checkbox" v-model="options.sources" :value="s.id" />D{{
             s.id
           }}
-          · {{ s.path }}</label
+          · {{ s.path }} · {{ originName(s) }}
+          {{ s.t0 ? " · T0 " + t(s.t0.state) : "" }}</label
         >
       </div>
       <h2 class="mt-5">{{ t("languages") }}</h2>
@@ -105,7 +115,7 @@ async function generate(view = false) {
             ><input type="checkbox" v-model="options.cover" />{{
               t("cover")
             }}</label
-          ><label v-if="options.format !== 'docx'"
+          ><label v-if="options.format !== 'docx' && last[2].completed"
             ><input type="checkbox" v-model="options.chart" />{{
               t("chart")
             }}</label
@@ -130,8 +140,7 @@ async function generate(view = false) {
           @click="generate(true)"
           :disabled="!options.sources.length || !options.languages.length"
         >
-          {{ t("summaryPreview") }}</button
-        ><button
+          {{ t("summaryPreview") }}</button><button
           class="primary"
           @click="generate()"
           :disabled="!options.sources.length || !options.languages.length"

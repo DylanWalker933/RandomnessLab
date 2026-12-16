@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
-import { last, t, page, reportSource } from "./lab";
+import { last, t, page, reportSource, hasResults, originName } from "./lab";
 import { ask } from "./api";
 import Plot from "./Plot.vue";
 const source = ref(0),
@@ -117,17 +117,18 @@ function order(k: string) {
 }
 </script>
 <template>
-  <section v-if="!meta?.completed" class="empty">{{ t("no_records") }}</section>
+  <section v-if="!hasResults(meta)" class="empty">
+    {{ t("no_records") }}
+  </section>
   <template v-else>
     <div class="row wrap mb-4">
-      <b>{{ t(last[1]) }}</b
-      >{{ meta.start.slice(0, 19).replace("T", " ") }}
+      <b>{{ t(last[1]) }}</b>{{ meta.start.slice(0, 19).replace("T", " ") }}
       <select class="end max-w-64" v-model="source">
         <option :value="0">{{ t("allSources") }}</option>
         <option v-for="s in meta.sources" :value="s.id">
           D{{ s.id }} · {{ fileName(s) }}
         </option></select
-      ><select v-model="test" class="max-w-60">
+      ><select v-if="meta.completed" v-model="test" class="max-w-60">
         <option value="">{{ t("standards_title") }}</option>
         <option v-for="k in meta.tests" :value="k">
           {{ k.split(".")[0].toUpperCase() }} · {{ t(k) }}
@@ -141,11 +142,45 @@ function order(k: string) {
         {{ t("export_report") }}
       </button>
     </div>
+    <section v-if="meta.t0" class="mb-4 screening">
+      <h2>{{ t("t0") }}</h2>
+      <p>{{ t("t0_note") }}</p>
+      <div class="scroller">
+        <table>
+          <thead>
+            <tr>
+              <th>{{ t("dataset") }}</th>
+              <th>{{ t("origin") }}</th>
+              <th>{{ t("length") }}</th>
+              <th>{{ t("repeats") }}</th>
+              <th>{{ t("state") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template v-for="s in meta.sources" :key="s.id">
+              <tr
+                v-if="!source || source === s.id"
+                :class="{ failed: s.t0.state === 'fail' }"
+              >
+                <td>D{{ s.id }} · {{ fileName(s) }}</td>
+                <td>{{ originName(s) }}</td>
+                <td>{{ s.bits.toLocaleString() }}</td>
+                <td>{{ s.t0.duplicates ?? "—" }}</td>
+                <td :class="s.t0.state">
+                  {{ t(s.t0.state) }}
+                  {{ s.t0.state === "na" ? " · " + t("length_reason") : "" }}
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      <p v-if="meta.tests.length && !meta.completed">{{ t("noSegments") }}</p>
+    </section>
     <template v-if="r"
       ><div class="stats">
         <div class="card" v-for="key in ['pass', 'fail', 'na', 'metricRate']">
-          <span>{{ t(key) }}</span
-          ><b :class="key">{{
+          <span>{{ t(key) }}</span><b :class="key">{{
             key === "metricRate"
               ? format(rate(r.totals), "rate")
               : r.totals[key] || 0
@@ -220,8 +255,7 @@ function order(k: string) {
               sort = '';
             "
           >
-            {{ t(flag ? "detail_tab" : "batch_tab") }}</button
-          ><input
+            {{ t(flag ? "detail_tab" : "batch_tab") }}</button><input
             class="end"
             type="search"
             :placeholder="t('search')"

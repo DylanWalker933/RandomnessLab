@@ -1,6 +1,10 @@
-RandomnessLab 2.0.2  |  Windows x64
+RandomnessLab 2.1.0  |  Windows x64
 
-首次创建本版数据库时，自动复制 v2.0.1 已结束的检测记录。如果没有 v2.0.1 数据库，则从 v2.0.0 复制。各版本之后独立保存新记录。可直接在报告中心选择旧任务重新导出。多语种长报告生成 PDF 可能需要数十秒，请等待保存成功提示。
+首次建库按 v2.0.2、v2.0.1、v2.0.0 的顺序从首个已有数据库只读复制已结束的检测记录。各版本后续记录独立保存。可直接在报告中心选择旧任务重新导出。多语种长报告生成 PDF 可能需要数十秒，请等待保存成功提示。
+
+无需导入文件即可试用。打开“生成实验室”，选择系统随机源、SHA-256 计数器、NIST STS 的 LCG 或 SHA-1，或者切换到六组 NIST 参考样本。选择比特数后点击“生成并加入数据集”。自动保存位置为 %LOCALAPPDATA%\RandomnessLab\v2.1.0\generated。种子会出现在历史和报告中，请勿使用敏感信息。
+
+试用德国标准预检时，可在生成实验室选择系统随机源，点“T0 · 3,145,728”，生成后进入“随机性检测”，选择“仅选 T0”，再点“开始检测”。每个文件单独检查前 65,536 个 48 位块是否重复。短文件标记为不可判定。也可勾选 T0 与常规检测一起运行。这项筛查不代表设备认证。
 
 完整解压便携包后运行 RandomnessLab.exe，保留旁边的 engine 文件夹。也可以使用安装程序。需要 Microsoft Edge WebView2 运行时，无需另装 Python 或 Rust。生成 PDF 需要 Edge 或 Chrome。
 
@@ -11,5 +15,5 @@ RandomnessLab 2.0.2  |  Windows x64
 5. 在“历史记录”中查找和对比任务。“复用设置”需要原始文件仍在原路径。重新浏览和导出历史结果无需原始文件。
 6. 在“报告中心”独立选择数据集、语种和格式。摘要预览省略逐样本明细。选择 Word 的逐样本明细会额外输出 CSV。多语 CSV 按语种分文件保存。转发报告前请检查其中的本地路径。
 
-English · Keep the engine folder next to RandomnessLab.exe. Choose English at the top left and import your files under Datasets. Run the selected tests and choose the output languages under Reports.
-Français · Conservez le dossier engine à côté de RandomnessLab.exe. Choisissez Français en haut à gauche. Importez vos fichiers, lancez les tests, puis choisissez les langues dans Rapports.
+English · Keep the engine folder next to RandomnessLab.exe. Choose English at the top left. Import files or open Generator lab. Seeds appear in reports. For T0, generate at least 3,145,728 bits per file. Choose output languages under Reports.
+Français · Conservez le dossier engine à côté de RandomnessLab.exe. Choisissez Français en haut à gauche. Importez vos fichiers ou utilisez Génération. Les graines figurent dans les rapports. Pour T0, générez au moins 3 145 728 bits par fichier. Choisissez les langues dans Rapports.

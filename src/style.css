@@ -22,6 +22,22 @@
 .source p {
   font-size: 12px;
 }
+.source-kind {
+  color: #126e74;
+}
+.caution {
+  color: #995625;
+}
+.screening th {
+  cursor: default;
+}
+.source select:disabled {
+  opacity: 0.75;
+  cursor: default;
+}
+.source .row > input {
+  min-width: 0;
+}
 .info {
   background: #f3f7fc;
   padding: 12px;

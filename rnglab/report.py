@@ -12,6 +12,7 @@ from tempfile import mkdtemp
 import time
 
 from .catalog import TESTS
+from .generate import SOURCES
 from .engine import connect, rows, summarize, timestamp
 from .model import decision
 
@@ -67,8 +68,8 @@ LABELS = {
     "finished": ("已完成", "Completed", "Terminé"),
     "cancelled": ("已结束（含部分结果）", "Stopped (partial results)", "Arrêté (résultats partiels)"),
     "error": ("执行失败（可能含部分结果）", "Run failed (possibly partial)", "Échec (résultats possiblement partiels)"),
-    "preview": ("预检（最多前 10 段）", "Preview (up to the first 10 samples)",
-                "Prétest (jusqu’aux 10 premiers échantillons)"),
+    "preview": ("试跑（最多前 10 段）", "Preview (up to the first 10 samples)",
+                "Essai (jusqu’aux 10 premiers échantillons)"),
     "all": ("全量", "Full run", "Exécution complète"),
     "mode": ("运行模式", "Run mode", "Mode d’exécution"),
     "tail": ("保留尾段", "Keep trailing sample", "Conserver le dernier échantillon incomplet"),
@@ -86,9 +87,9 @@ LABELS = {
     "batch": ("批量判定按等长样本、检测项和子项汇总。NIST 至少需 55 个有效 P 值，均匀性阈值为 0.0001。GM/T 按 100 万 bit、至少 1000 个有效样本判定。BSI 使用各子项的阈值，Coron 使用 α。",
               "Batch decisions group equal-length samples by test and subtest. NIST requires at least 55 valid p-values and uses a 0.0001 uniformity threshold. GM/T requires at least 1,000 valid 1,000,000-bit samples. BSI uses subtest thresholds; Coron uses α.",
               "Les décisions par lot regroupent les échantillons de même longueur par test et sous-test. NIST exige au moins 55 valeurs p valides (seuil d’uniformité 0,0001). GM/T exige au moins 1 000 échantillons valides de 1 000 000 bits. BSI applique les seuils de chaque sous-test et Coron le seuil α."),
-    "meaning": ("结论适用于该批样本和所选检验。BSI 项为 v2.35 草案的离线评估，设备认证还需结合随机源模型及采样环境。样本 SHA-256 按 MSB 优先打包，末字节补零，比特数单独记录。",
-                "Decisions apply to these samples and selected tests. BSI items implement offline evaluation from the v2.35 draft; device certification also requires a source model and sampling conditions. Sample SHA-256 uses MSB-first packing with zero padding and the exact length recorded separately.",
-                "Les décisions portent sur ces échantillons et les tests sélectionnés. Les tests BSI suivent le projet v2.35 hors ligne. La certification exige aussi un modèle de source et les conditions de prélèvement. SHA-256 utilise les bits de poids fort en premier, complète le dernier octet par des zéros et consigne la longueur exacte."),
+    "meaning": ("结论适用于所选样本和检验。BSI 逐样本项采用 v2.35 草案，设备认证还需随机源模型及采样环境。样本 SHA-256 按 MSB 优先打包，末字节补零，比特数单独记录。",
+                "Decisions apply to these samples and selected tests. Per-sample BSI tests follow draft v2.35. Certification also requires a source model and sampling conditions. Sample SHA-256 uses MSB-first packing with zero padding and the exact length recorded separately.",
+                "Les décisions portent sur ces échantillons et les tests sélectionnés. Les tests BSI par échantillon suivent le projet v2.35. La certification exige aussi un modèle de source et les conditions de prélèvement. SHA-256 utilise les bits de poids fort en premier, complète le dernier octet par des zéros et consigne la longueur exacte."),
     "all_parts": ("全部子项", "All subtests", "Tous les sous-tests"),
     "word_csv": ("逐样本统计量、P 值、参数与哈希见同名明细 CSV。",
                  "See the accompanying CSV for per-sample statistics, p-values, parameters and hashes.",
@@ -99,7 +100,7 @@ DETAIL_KEYS = ("id", "file", "offset", "length", "sha", "standard", "test", "par
                "stat", "p", "state", "parameters", "reason")
 SUMMARY_KEYS = ("length", "standard", "test", "part", "passed", "valid", "missing",
                 "rate", "minimum", "uniformity", "state")
-SOURCE_KEYS = ("file", "format", "length", "count", "dropped", "sha")
+SOURCE_KEYS = ("dataset", "file", "origin", "length", "sha")
 FORMAT_NAMES = {
     "raw": ("原始二进制", "Packed binary", "Binaire compacté"),
     "bits": ("01 文本", "ASCII bits", "Bits ASCII"),
@@ -107,6 +108,18 @@ FORMAT_NAMES = {
 }
 REPORT_FORMATS = ("html", "pdf", "html_pdf", "docx", "csv")
 LABELS.update({
+    "origin": ("数据来源", "Source", "Source"),
+    "uploaded": ("用户导入文件", "Imported file", "Fichier importé"),
+    "seed": ("实验种子", "Experiment seed", "Graine expérimentale"),
+    "fixed": ("固定参考样本", "Fixed reference", "Référence fixe"),
+    "t0": ("BSI AIS 31 T0 不相交性预检（2011）", "BSI AIS 31 T0 disjointness screening (2011)",
+           "Prétest de disjonction T0 BSI AIS 31 (2011)"),
+    "t0_note": ("每个文件取前 3,145,728 比特，分为 65,536 个连续的 48 位块。任意重复即未通过，长度不足则不可判定。仅供离线筛查，独立于批量判定，不构成设备认证。",
+                "Per file, the first 3,145,728 bits form 65,536 consecutive 48-bit blocks. Any repeat fails. Short inputs are inconclusive. This offline screen is separate from batch decisions and cannot certify a device.",
+                "Par fichier, les 3 145 728 premiers bits forment 65 536 blocs consécutifs de 48 bits. Toute répétition entraîne un échec. Entrée trop courte : résultat non concluant. Ce prétest hors ligne est indépendant du bilan par lot et ne certifie aucun appareil."),
+    "repeats": ("重复块数", "Repeated blocks", "Blocs répétés"),
+    "t0_only": ("仅文件预检", "File screening only", "Prétest par fichier seul"),
+    "file_sha": ("文件 SHA-256", "File SHA-256", "SHA-256 du fichier"),
     'experiment': ('实验名称', 'Experiment', 'Expérience'),
     'institution': ('机构', 'Institution', 'Organisme'),
     'operator': ('检测人员', 'Operator', 'Responsable'),
@@ -119,6 +132,27 @@ def tr(key, lang=0):
     return LABELS[key][lang]
 
 
+def origin(source, lang):
+    info = source.get("generated")
+    if not info:
+        return tr("uploaded", lang)
+    kind = info["kind"]
+    name = SOURCES.get(kind, (kind,) * 3)[lang]
+    if kind.startswith("reference:"):
+        return f'NIST STS 2.1.2 · {tr("fixed", lang)} · {name}'
+    if info.get("seed") is not None:
+        return f'{name} · {tr("seed", lang)} = {json.dumps(info["seed"], ensure_ascii=False)}'
+    return name
+
+
+def screening_rows(meta, lang):
+    for source in meta["sources"]:
+        check = source["t0"]
+        yield check["state"], (dataset_label(source), source["bits"], fmt(check["duplicates"]),
+                               tr(check["state"], lang),
+                               tr("length_reason", lang) if check["state"] == "na" else "")
+
+
 def note(key, lang=0):
     return tr("length_reason" if key == "length" else key, lang) if key else ""
 
@@ -129,13 +163,14 @@ def fmt(value):
 
 def metadata_rows(meta, status, lang):
     return [(tr(key, lang), value) for key, value in (
-        ("state", tr(status, lang)), ("mode", tr("preview" if meta["preview"] else "all", lang)),
+        ("state", tr(status, lang)), ("mode", tr("t0_only" if not meta["tests"] else
+                                              "preview" if meta["preview"] else "all", lang)),
         ("app", meta["version"]), ("environment", meta["environment"]), ("start", meta["start"]),
         ("finish", meta["finish"]), ("generated", timestamp()), ("length", meta["length"]),
         ("tail", tr("yes" if meta["keep_tail"] else "no", lang)), ("workers", meta["workers"]),
         ("complete", f'{meta["completed"]} / {meta["total"]}'),
         ("alpha", f'NIST / Coron = {meta["alpha"]}; GM/T = 0.01'),
-    )]
+    ) if meta["tests"] or key not in {"length", "tail", "workers", "complete", "alpha"}]
 
 
 def detail_records(records, meta, lang):
@@ -155,8 +190,18 @@ def detail_records(records, meta, lang):
 
 
 def details(records, meta, lang):
+    # CSV keeps one independent T0 row per file, even when no samples fit.
+    sources = {s["path"]: s for s in meta["sources"]}
+    if meta.get("t0"):
+        for source in meta["sources"]:
+            result = source["t0"]
+            yield ("—", source["path"], 0, min(source["bits"], result["required"]), "—",
+                   "BSI AIS 31 (2011)", tr("t0", lang), tr("repeats", lang), fmt(result["duplicates"]),
+                   "—", tr(result["state"], lang), "65536 × 48", tr("t0_note", lang),
+                   origin(source, lang), source["sha256"])
     for _, row in detail_records(records, meta, lang):
-        yield row
+        source = sources[row[1]]
+        yield (*row, origin(source, lang), source["sha256"])
 
 
 def details_with_state(records, meta, lang):
@@ -203,14 +248,25 @@ def word_table(doc, headers, records):
     from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
-    from docx.shared import Pt, RGBColor
+    from docx.shared import Mm, Pt, RGBColor
 
     table = doc.add_table(rows=1, cols=len(headers))
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    table.autofit = True
+    widths = {2: (50, 136), 5: (67, 22, 29, 26, 42)}.get(len(headers))
+    table.autofit = not widths
+    if widths:
+        for col, cell, width in zip(table.columns, table.rows[0].cells, widths):
+            col.width = cell.width = Mm(width)
+    borders = OxmlElement("w:tblBorders")
+    for side in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        border = OxmlElement(f"w:{side}")
+        for attr, val in (("val", "single"), ("sz", "4"), ("color", "D9D9D9")):
+            border.set(qn(f"w:{attr}"), val)
+        borders.append(border)
+    table._tbl.tblPr.append(borders)
 
-    def format_cell(cell, value, header=False):
+    def format_cell(cell, value, header=False, stripe=False):
         cell.text = str(value)
         cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
         tc_pr = cell._tc.get_or_add_tcPr()
@@ -225,15 +281,18 @@ def word_table(doc, headers, records):
                 margins.append(node)
             node.set(qn("w:w"), str(width))
             node.set(qn("w:type"), "dxa")
-        if header:
+        if header or stripe:
             shading = OxmlElement("w:shd")
-            shading.set(qn("w:fill"), "214B62")
+            shading.set(qn("w:fill"), "214B62" if header else "F3F7FA")
             tc_pr.append(shading)
+        if header and len(str(value)) <= 12:
             tc_pr.append(OxmlElement("w:noWrap"))
         for paragraph in cell.paragraphs:
             paragraph.alignment = 1 if header else 0
             paragraph.paragraph_format.space_before = Pt(0)
             paragraph.paragraph_format.space_after = Pt(0)
+            if header:
+                paragraph.paragraph_format.keep_with_next = True
             paragraph.paragraph_format.line_spacing = 1.0
             for run in paragraph.runs:
                 run.font.name = "Times New Roman"
@@ -247,10 +306,10 @@ def word_table(doc, headers, records):
     tr_pr = table.rows[0]._tr.get_or_add_trPr()
     tr_pr.append(OxmlElement("w:tblHeader"))
     tr_pr.append(OxmlElement("w:cantSplit"))
-    for row in records:
+    for index, row in enumerate(records):
         cells = table.add_row().cells
         for cell, value in zip(cells, row):
-            format_cell(cell, value)
+            format_cell(cell, value, stripe=index % 2 == 1)
 
 
 def selected_languages(lang=0, languages=None):
@@ -281,8 +340,14 @@ def report_sections(connection, run_id, status, meta, lang):
     if status == "finished" and summary and all(r["state"] == "pass" for r in summary):
         batch_status = "pass"
     verdict = f'{tr("summary", lang)} · {tr(batch_status, lang)}'
-    source_rows = [(s["path"], FORMAT_NAMES[s["format"]][lang], s["bits"], s["samples"],
-                    s["dropped"], s["sha256"]) for s in meta["sources"]]
+    if meta.get("t0"):
+        states = {s["t0"]["state"] for s in meta["sources"]}
+        state = "fail" if "fail" in states else "na" if "na" in states else "pass"
+        verdict = (verdict + " · " if meta["tests"] else "") + "T0 · " + tr(state, lang)
+        if not meta["tests"]:
+            statuses = []
+    source_rows = [(f'D{s["id"]}', s["path"], origin(s, lang), s["bits"], s["sha256"])
+                   for s in meta["sources"]]
     settings = [(meta["standards"][key.split(".", 1)[0]], TESTS[key].names[lang])
                 for key in meta["tests"]]
     labels = lambda keys: [tr(key, lang) for key in keys]
@@ -290,9 +355,15 @@ def report_sections(connection, run_id, status, meta, lang):
     sections = [
         ("run", labels(("parameters", "stat")), metadata_rows(meta, status, lang)),
         ("sources", labels(SOURCE_KEYS), source_rows),
-        ("settings", labels(("standard", "test")), settings),
-        ("summary", labels(SUMMARY_KEYS), list(batch_rows(summary, meta, lang))),
     ]
+    if meta.get("t0"):
+        sections.append(("t0", labels(("dataset", "length", "repeats", "state", "reason")),
+                         [r for _, r in screening_rows(meta, lang)]))
+    if meta["tests"]:
+        sections.extend([
+            ("settings", labels(("standard", "test")), settings),
+            ("summary", labels(SUMMARY_KEYS), list(batch_rows(summary, meta, lang))),
+        ])
     return statuses, verdict, sections, detail_headers, summary
 
 
@@ -324,15 +395,22 @@ def dataset_label(source):
 
 
 def dataset_meta_rows(source, lang):
-    return [
+    fields = [
         (tr("dataset", lang), f'D{source["id"]}'),
         (tr("file", lang), source["path"]),
+        (tr("origin", lang), origin(source, lang)),
         (tr("format", lang), FORMAT_NAMES[source["format"]][lang]),
         (tr("length", lang), source["bits"]),
         (tr("count", lang), source["samples"]),
         (tr("dropped", lang), source["dropped"]),
         (tr("sha", lang), source["sha256"]),
     ]
+    if "t0" in source:
+        check = source["t0"]
+        fields.append(("T0", tr(check["state"], lang) + " · " + (
+            tr("length_reason", lang) if check["state"] == "na"
+            else f'{tr("repeats", lang)} {check["duplicates"]}')))
+    return fields
 
 
 def html_style():
@@ -415,6 +493,14 @@ body{background:#fff}.report-shell{display:block;max-width:none;padding:0}.sideb
 .report-hero{padding:16px;border-radius:0;box-shadow:none}.report-hero h1{font-size:22px}
 .content-card{margin-top:10px;padding:8px 0;border:0;box-shadow:none;break-inside:auto}
 .table-scroll{overflow:visible;border:0}table{width:100%;font-size:8px}th,td{padding:4px 5px}
+.source-table,.summary-table,.meta-table{table-layout:fixed}
+.source-table th:first-child{width:10%}.source-table th:nth-child(4){width:11%}
+.summary-table td{min-width:0}.summary-table th,.source-table th{white-space:normal}
+.summary-table th:nth-child(2),.summary-table th:nth-child(3){width:14%}
+.content-card h2,.dataset-subtitle,.dataset-header{break-after:avoid}
+.content-card[id$="-t0"]{break-inside:avoid}
+.summary-table th {font-size:9px;padding-inline:3px}
+.meta-table th:first-child{width:27%}
 th{position:static;color:var(--ink);background:#dce8eb}.detail-table td:first-child{position:static}
 tr{break-inside:avoid}thead{display:table-header-group}
 .detail-table thead{display:none}.detail-table,.detail-table tbody{display:block;width:100%}
@@ -426,7 +512,7 @@ font-size:6.5px;overflow-wrap:anywhere}
 .detail-table td:nth-child(2),.detail-table td:nth-child(5),
 .detail-table td:nth-child(12),.detail-table td:nth-child(13){grid-column:span 2}
 .detail-table tbody tr.state-fail{background:#fbf4f3}
-.dataset-block{page-break-inside:avoid}
+.dataset-block{break-inside:auto}
 body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>"""
 
@@ -443,8 +529,8 @@ def html_sidebar(stream, selected, status, meta):
         ("generated", timestamp()),
         ("files", len(meta["sources"])),
         ("count", f'{meta["completed"]} / {meta["total"]}'),
-        ("test", len(meta["tests"])),
-        ("mode", tr("preview" if meta["preview"] else "all", lang)),
+        ("test", str(len(meta["tests"])) + (" + T0" if meta.get("t0") else "")),
+        ("mode", tr("t0_only" if not meta["tests"] else "preview" if meta["preview"] else "all", lang)),
         ("state", tr(status, lang)),
     )
     for key, value in info:
@@ -462,14 +548,17 @@ def html_sidebar(stream, selected, status, meta):
     for report_lang in selected:
         code = LANGUAGES[report_lang]
         stream.write(f'<div class="toc-group"><a class="toc-language" href="#{code}">{LANGUAGE_NAMES[report_lang]}</a>')
-        for index, key in enumerate(("run", "sources", "settings", "summary", "datasets")):
+        keys = ["run", "sources"]
+        if meta.get("t0"):
+            keys.append("t0")
+        if meta["tests"]:
+            keys.extend(["settings", "summary"])
+        for index, key in enumerate([*keys, "datasets"]):
             active = " active" if report_lang == selected[0] and index == 0 else ""
             stream.write(
                 f'<a class="toc-link{active}" data-toc-target="{code}-{key}" href="#{code}-{key}">'
                 f'{tr(key, report_lang)}</a>')
         for source, start, end in dataset_ranges(meta):
-            if start > end:
-                continue
             stream.write(
                 f'<a class="toc-link" data-toc-target="{code}-dataset-{source["id"]}" '
                 f'href="#{code}-dataset-{source["id"]}">{escape(dataset_label(source))}</a>')
@@ -498,9 +587,10 @@ def html_language_section(stream, connection, run_id, status, meta, lang):
     for status_text in statuses:
         stream.write(f'<span class="status-chip">{escape(status_text)}</span>')
     stream.write("</div>")
-    stream.write(f'<p class="scope-note">{tr("batch", lang)}<br>{tr("meaning", lang)}</p>')
+    if meta["tests"]:
+        stream.write(f'<p class="scope-note">{tr("batch", lang)}<br>{tr("meaning", lang)}</p>')
     stream.write("</header>")
-    if meta.get('chart'):
+    if meta.get('chart') and statuses:
         counts = [int(s.split()[-1]) for s in statuses]
         stream.write(f'<section class="content-card"><h2>{tr("chart",lang)}</h2>')
         for label, count, color in zip(statuses, counts, ('#168879','#b66b61','#899aba')):
@@ -510,11 +600,14 @@ def html_language_section(stream, connection, run_id, status, meta, lang):
     for key, headings, records in sections:
         table_class = {
             "run": "meta-table", "sources": "source-table",
-            "settings": "settings-table", "summary": "summary-table",
+            "settings": "settings-table", "summary": "summary-table", "t0": "screen-table",
         }[key]
         stream.write(f'<section class="content-card" id="{code}-{key}">')
         stream.write(f"<h2>{tr(key, lang)}</h2>")
-        if key == "summary":
+        if key == "t0":
+            stream.write(f'<p>{tr("t0_note", lang)}</p>')
+            html_table(stream, headings, screening_rows(meta, lang), table_class, with_state=True)
+        elif key == "summary":
             html_table(stream, headings, batch_rows_with_state(
                 summary, meta, lang),
                 table_class, with_state=True)
@@ -534,6 +627,9 @@ def html_language_section(stream, connection, run_id, status, meta, lang):
         html_table(
             stream, [tr("field", lang), tr("value", lang)],
             dataset_meta_rows(source, lang), "meta-table")
+        if not meta["tests"]:
+            stream.write("</article>")
+            continue
         if start > end:
             stream.write(f'<div class="dataset-empty">{tr("no_records", lang)}</div>')
         else:
@@ -541,7 +637,7 @@ def html_language_section(stream, connection, run_id, status, meta, lang):
                 dataset_records(connection, run_id, start, end), meta)
             stream.write(f'<h3 class="dataset-subtitle">{tr("summary", lang)}</h3>')
             html_table(
-                stream, sections[3][1],
+                stream, [tr(k, lang) for k in SUMMARY_KEYS],
                 batch_rows_with_state(dataset_summary, meta, lang),
                 "summary-table", with_state=True)
             if meta.get('include_details', True):
@@ -551,7 +647,7 @@ def html_language_section(stream, connection, run_id, status, meta, lang):
                     details_with_state(dataset_records(connection, run_id, start, end), meta, lang),
                     "detail-table", with_state=True)
         stream.write("</article>")
-    if not any(start <= end for _, start, end in dataset_ranges(meta)):
+    if meta["tests"] and not any(start <= end for _, start, end in dataset_ranges(meta)):
         stream.write(f'<div class="dataset-empty">{tr("no_records", lang)}</div>')
     stream.write("</section>")
     stream.write("</section>")
@@ -566,13 +662,21 @@ def word_language_section(document, connection, run_id, status, meta, lang):
             document.add_paragraph(f'{tr(field, lang)} · {meta.get(field, "")}')
         document.add_page_break()
     document.add_heading(tr("conclusion", lang), 1)
-    document.add_paragraph(verdict + " | " + " · ".join(statuses))
-    document.add_paragraph(tr("batch", lang))
+    document.add_paragraph(" · ".join([verdict, *statuses]))
+    if meta["tests"]:
+        document.add_paragraph(tr("batch", lang))
     for key, headings, records in sections:
         document.add_heading(tr(key, lang), 1)
+        if key == "t0":
+            document.add_paragraph(tr("t0_note", lang)).paragraph_format.keep_with_next = True
+        if key == "sources":
+            for source in meta["sources"]:
+                word_table(document, [tr("field", lang), dataset_label(source)], dataset_meta_rows(source, lang))
+            continue
         word_table(document, headings, records)
-    document.add_paragraph(tr("meaning", lang))
-    if meta.get('include_details', True):
+    if meta["tests"]:
+        document.add_paragraph(tr("meaning", lang))
+    if meta["tests"] and meta.get('include_details', True):
         document.add_paragraph(tr("word_csv", lang))
     return detail_headers
 
@@ -585,7 +689,7 @@ def export(path, db, run_id, status, meta, lang=0, languages=None):
             from docx import Document
             from docx.enum.section import WD_ORIENT
             from docx.oxml.ns import qn
-            from docx.shared import Cm, Mm, Pt
+            from docx.shared import Cm, Mm, Pt, RGBColor
 
             document = Document()
             section = document.sections[0]
@@ -596,6 +700,9 @@ def export(path, db, run_id, status, meta, lang=0, languages=None):
             for name, size in (("Normal", 8), ("Title", 20), ("Heading 1", 12)):
                 style = document.styles[name]
                 style.font.name = "Times New Roman"
+                style.font.color.rgb = RGBColor(0, 0, 0)
+                for border in style._element.xpath("./w:pPr/w:pBdr"):
+                    border.getparent().remove(border)
                 style.font.size = Pt(size)
                 style._element.get_or_add_rPr().rFonts.set(qn("w:eastAsia"), "宋体")
             document.styles["Heading 1"].paragraph_format.space_before = Pt(10)
@@ -617,7 +724,7 @@ def export(path, db, run_id, status, meta, lang=0, languages=None):
                     csv_path = path.with_name(f"{path.stem}.{LANGUAGES[report_lang]}.csv")
                 with csv_path.open("w", encoding="utf-8-sig", newline="") as stream:
                     writer = csv.writer(stream)
-                    writer.writerow(detail_headers)
+                    writer.writerow([*detail_headers, tr("origin", report_lang), tr("file_sha", report_lang)])
                     writer.writerows(details(report_records(connection, run_id, meta), meta, report_lang))
                 csv_paths.append(csv_path)
             if path.suffix.lower() == '.csv':

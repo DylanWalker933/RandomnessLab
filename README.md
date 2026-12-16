@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-v2.0.2-087d6d?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-v2.1.0-087d6d?style=flat-square">
   <img alt="Windows x64" src="https://img.shields.io/badge/platform-Windows%20x64-214b62?style=flat-square">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white">
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-2f9e73?style=flat-square">
@@ -22,6 +22,7 @@
 
 - [项目简介](#项目简介)
 - [核心能力](#核心能力)
+- [生成实验室](#生成实验室)
 - [检测标准](#检测标准)
 - [界面与国际化](#界面与国际化)
 - [多语种报告](#多语种报告)
@@ -43,7 +44,9 @@ RandomnessLab 是一个运行在 Windows x64 上的离线随机性检测工具�
 
 ```mermaid
 flowchart LR
-    A[原始文件] --> B[格式解析与快照]
+    A[导入文件或生成数据集] --> B[格式解析与快照]
+    B --> T[可选的文件级 T0 预检]
+    T --> G
     B --> C[固定长度切分]
     C --> D[并行检测引擎]
     D --> E[NIST / GM/T / BSI]
@@ -71,7 +74,27 @@ v2 使用 Tauri 2 桌面窗口和 Vue 3 界面。Rust 启动本地 Python 引擎
 | 报告中心 | 支持封面、数据集筛选、摘要预览和独立 CSV。HTML 提供导览栏，PDF 隐藏导览，Word 按语种分页。 |
 | 离线运行 | 需要 WebView2 运行时。便携包包含 Python 和统计库。生成 PDF 还需 Edge 或 Chrome。 |
 
+## 生成实验室
+
+从工作台、数据集管理或随机性检测页打开「生成实验室」。选定来源和比特数后，点击「生成并加入数据集」即可在当前版本的数据目录中创建文件并自动勾选。也可用「选择保存位置」另存为新文件。字节对齐时保存为高位优先的 `.bin`，其他长度保存为精确位数的 `.bits` 文本。移出列表只解除关联。
+
+| 来源 | 参数与用途 |
+| --- | --- |
+| 系统随机源 | Python `secrets.token_bytes`。每次重新取样，请保留文件以便复测。 |
+| SHA-256 计数器 | 依次计算 UTF-8 种子与从 0 开始的 8 字节大端计数器拼接后的 SHA-256，截取前 N 位。 |
+| NIST STS 2.1.2 LCG | 默认种子 23482349。接受 1 到 2147483646 的十进制整数。 |
+| NIST STS 2.1.2 SHA-1 | 默认采用 STS 源码中的 XKEY，接受 40 个十六进制字符。 |
+| NIST 固定参考样本 | π、e、√2、√3、data.sha1、data.bad_rng。仅截取指定前缀，不循环填充。复核附录示例时取前 1,000,000 位。 |
+
+两种 STS 生成器用于复现实验。固定样本不会提供新熵，`data.sha1` 和默认 SHA-1 生成器是两个独立数据源。系统源和计数器单次最多 1 亿位，STS 生成器最多 2,000 万位。界面显示各参考样本的实际长度上限。
+
+实验种子会随来源写入本地历史和报告，请只用公开测试值。检测时重新校验文件 SHA-256 和有效位数，若被外部改写，请移出后重新导入。手动重新导入的文件按普通导入记录。直接复用历史任务可保留原生成参数。
+
 ## 检测标准
+
+勾选 **BSI AIS 31 T0 不相交性预检（2011）** 可在逐样本检测前对每份文件独立筛查。点「仅选 T0」可清空逐样本选项，再点「开始检测」。按连续比特流读取前 3,145,728 位，分为 65,536 个互不重叠的 48 位块。重复块数等于块数减去不同块数，有重复则未通过，长度不足则不可判定。每份文件从头独立计算，试跑、切分长度和丢弃尾段均不影响预检。
+
+此项对应 Killmann 与 Schindler 于 2011 年 9 月 18 日发布的 AIS 20/31 技术附件 v2.0 第 189、208–209 段中的 T0，按单比特输入处理。仅覆盖 Procedure A 的第一步，不含完整复测及认证流程。T0 不会阻断其他检测，其结果在分析和报告中独立列出。以下为原有 33 项逐样本检测。
 
 | 检测集 | 实现与判定口径 |
 | --- | --- |
@@ -131,9 +154,9 @@ PDF 与 Word 页面统一设置为 **纵向 A4 210 × 297 mm**。
 
 1. 完整解压 Windows x64 便携 ZIP，保留同级 `engine` 目录，双击 `RandomnessLab.exe`。也可以运行安装程序。
 2. 在页面顶部选择界面语言。
-3. 导入一个或多个样本文件，设置输入格式、每段比特数和并行进程数。
+3. 导入一个或多个样本文件，或在「生成实验室」创建数据集。
 4. 在“随机性检测”中勾选 NIST、国密和 BSI 检测项。
-5. 点击“开始检测”。可先勾选“仅预检前 10 个样本”快速验证流程。
+5. 设置每段比特数和并行进程数，点击“开始检测”。可勾选“仅试跑前 10 个样本”快速验证流程。
 6. 查看“批量汇总”和“逐样本明细”。
 7. 点击“导出报告”，选择数据集和语种，再选择 HTML、PDF、HTML + PDF、Word 或 CSV。
 
@@ -162,7 +185,8 @@ Start-Process -FilePath .\RandomnessLab.exe -Wait -ArgumentList `
 
 | 参数 | 说明 |
 | --- | --- |
-| `--standard nist` | 仅执行 NIST。可选 `gm`、`bsi` 或 `all`。 |
+| `--standard nist` | 仅执行 NIST。可选 `gm`、`bsi`、`all`（33 项）或 `t0`（仅文件预检）。 |
+| `--t0` | 为所选逐样本检测附加文件级 T0，CSV 每份文件单独增加一条预检结果。 |
 | `--languages zh,en,fr` | 指定一个或多个报告语种。 |
 | `--language zh` | 未使用 `--languages` 时指定单一语种。 |
 | `--bits 1000000` | 设置每段比特数。 |
@@ -196,7 +220,8 @@ npm.cmd ci
 | `rnglab/inputs.py` | 输入读取、格式校验、SHA-256 与位级切分。 |
 | `rnglab/nist.py` | NIST SP 800-22 检测实现。 |
 | `rnglab/gm.py` | GM/T 0005—2012 检测实现。 |
-| `rnglab/bsi.py` | BSI AIS 20/31 草案检测实现。 |
+| `rnglab/bsi.py` | AIS 31 T0 和 BSI AIS 20/31 草案检测。 |
+| `rnglab/generate.py` | Python 生成器和 STS 离线参考样本读取。 |
 | `rnglab/report.py` | HTML、Word 和 CSV 报告渲染。 |
 | `rnglab/i18n.py` | 三语界面文案。 |
 | `tests/` | 输入、算法、缓存和三语报告测试。 |
@@ -209,7 +234,7 @@ npm.cmd ci
 - 缓存键包含实现版本、样本哈希、位长和检测项。
 - 暂停在样本粒度生效；已经提交的结果会保留，重新运行时可复用。
 - 运行数据按版本保存在 `%LOCALAPPDATA%\RandomnessLab\v<版本>\results.sqlite3`。数据集列表和备注保存在本机 WebView2 数据中，移出列表不会删除原文件。
-- v2.0.2 首次建库时只读复制 v2.0.1 已结束的检测记录和样本。若没有 v2.0.1 数据库，则从 v2.0.0 复制。之后各版本的记录独立保存。
+- v2.1.0 首次建库时依次查找 v2.0.2、v2.0.1、v2.0.0，只读复制首个已有数据库中的已结束任务和样本。各版本的后续记录独立保存。生成文件默认在本版数据库旁的 `generated` 子目录。
 
 ## 测试与验证
 
@@ -221,6 +246,7 @@ python -m unittest discover -v
 
 - 输入格式与跨字节边界切分。
 - 33 项算法的基本性质和已知值。
+- 两种 STS 生成器默认种子各 100 万位与原 C 版对照，六组参考数据的长度、T0 边界、来源校验、历史与三语导出。
 - 暂停、恢复、缓存与重复运行。
 - 中文、英文、法文报告生成。
 - 单语种、双语种和三语种报告结构。
@@ -244,6 +270,7 @@ python -m unittest discover -v
 ## 参考资料
 
 - [NIST SP 800-22: Statistical Test Suite](https://csrc.nist.gov/projects/random-bit-generation/documentation-and-software)
+- [AIS 20/31 v2.0（2011），第 44 页 T0 和第 54 页 Procedure A](https://cosec.bit.uni-bonn.de/fileadmin/user_upload/teaching/15ss/15ss-taoc/01_AIS31_Functionality_classes_for_random_number_generators.pdf#page=44)
 - [NIST STS Windows 操作示例](https://blog.csdn.net/weixin_45224507/article/details/135553468)
 - [GM/T 0005—2012 标准扫描件所在仓库](https://github.com/zhebinhu/randomnessTests)
 - [BSI AIS 20/31 v2.35 草案](https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Certification/Interpretations/AIS_31_Functionality_classes_for_random_number_generators_e.pdf?__blob=publicationFile&v=1)

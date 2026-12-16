@@ -6,6 +6,10 @@ from pathlib import Path
 
 import numpy as np
 
+from .bsi import disjointness
+from .generate import validate
+from .i18n import INPUT_ERROR_TEXT
+
 
 FORMATS = ("auto", "raw", "bits", "hex")
 WHITESPACE = b" \n\r\t\v\f"
@@ -73,26 +77,39 @@ def snapshot(path, target, mode):
     return length, digest.hexdigest()
 
 
-def prepare(files, directory, length, keep_tail, notify):
+def prepare(files, directory, length, keep_tail, notify, *, t0=False, screen_only=False):
     sources, samples = [], []
-    for file_id, (filename, preferred_mode) in enumerate(files, 1):
+    for file_id, item in enumerate(files, 1):
+        filename, preferred_mode, *origin = item
+        generated = origin[0] if origin else None
         notify(f"正在读取 {Path(filename).name}")
         mode = file_format(filename, preferred_mode)
         target = str(Path(directory) / f"{file_id}.bin")
         try:
             size, digest = snapshot(filename, target, mode)
+            if generated is not None:
+                if (generated.get("sha256") != digest or generated.get("bits") != size
+                        or mode != ("bits" if size % 8 else "raw")):
+                    raise ValueError(INPUT_ERROR_TEXT["changed"][0])
+                kind = generated["kind"]
+                seed = validate(kind, size, generated.get("seed"))
+                generated = dict(kind=kind, bits=size, sha256=digest, seed=seed)
         except (OSError, ValueError) as error:
             raise ValueError(f"{Path(filename).name}：{error}") from error
-        complete, tail = divmod(size, length)
+        complete, tail = (0, 0) if screen_only else divmod(size, length)
         count = complete + int(bool(keep_tail and tail))
         sources.append({"id": file_id, "path": filename, "format": mode, "bits": size,
                         "sha256": digest, "samples": count, "dropped": 0 if keep_tail else tail})
+        if generated:
+            sources[-1]["generated"] = generated
+        if t0:
+            sources[-1]["t0"] = disjointness(target, size)
         if len(samples) + count > 100_000:
             raise ValueError("单次任务最多 100,000 个样本，请增大切分长度或分批运行")
         for index in range(count):
             offset = index * length
             samples.append(Sample(len(samples) + 1, target, file_id, offset, min(length, size - offset)))
-    if not samples:
+    if not samples and not t0:
         raise ValueError("输入长度不足。可缩短切分长度或启用保留尾段。")
     return sources, samples
 

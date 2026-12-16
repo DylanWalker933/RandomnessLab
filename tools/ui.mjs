@@ -154,8 +154,56 @@ try {
     await page.locator("main .source button").first().click();
     await page.locator(".dock button").waitFor();
     await nav(0);
-    await page.locator(".hero .row").waitFor();
+    await page.locator(".hero .row b").first().waitFor();
     await page.screenshot({ path: "artifacts/dashboard.png" });
+    await page.getByRole("button", { name: "生成实验室" }).click();
+    const lab = page.locator(".generator");
+    await lab.locator("select").selectOption("sha256");
+    await lab.locator("#lab-seed").fill("lab-demo");
+    await lab.getByRole("button", { name: /T0/ }).click();
+    for (const lang of [1, 2, 0]) {
+      await page.locator("header select").selectOption({ index: lang });
+      assert(
+        await page
+          .locator("main")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      );
+    }
+    await lab.locator(".primary").click();
+    await page
+      .locator(".source-kind")
+      .getByText(/lab-demo/)
+      .waitFor();
+    await page.screenshot({ path: "artifacts/generator.png" });
+    await lab.getByRole("button", { name: "NIST 参考样本" }).click();
+    await lab.locator("select").selectOption("reference:data.sha1");
+    await lab.locator(".primary").click();
+    await page
+      .locator(".source-kind")
+      .filter({ hasText: "data.sha1" })
+      .waitFor();
+    await nav(2);
+    await page.getByRole("button", { name: "仅选 T0", exact: true }).click();
+    await page.locator(".dock button").click();
+    await page.locator(".screening tbody tr").first().waitFor();
+    assert.equal(await page.locator(".screening td.pass").count(), 1);
+    assert.equal(await page.locator(".screening td.na").count(), 3);
+    await page.screenshot({ path: "artifacts/screening.png" });
+    await nav(5);
+    await page.getByText("预览 HTML 摘要", { exact: true }).click();
+    await page.frameLocator("iframe").locator(".screen-table").waitFor();
+    assert(
+      (await page.locator("iframe").getAttribute("srcdoc")).includes(
+        "lab-demo",
+      ),
+    );
+    await nav(4);
+    await page.locator("main .source button").first().click();
+    await page.locator(".dock button").waitFor();
+    assert(
+      await page.getByRole("checkbox", { name: /BSI AIS 31 T0/ }).isChecked(),
+    );
+    assert.equal(await page.locator(".source-kind").count(), 2);
     assert.equal(await page.locator(".alert").count(), 0);
   }
   console.log("Desktop UI OK", version);

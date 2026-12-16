@@ -24,6 +24,16 @@ const send = (op, payload = {}) =>
 try {
   send("hello");
   assert.equal((await next()).value.result.version, version);
+  send("generators");
+  const specs = (await next()).value.result;
+  assert.equal(specs.length, 10);
+  for (const { kind } of specs) {
+    send("generate", { kind, bits: 1000000 });
+    const { value } = await next();
+    assert.equal(value.result?.size, 125000, value.error);
+    assert.equal(value.result.generated.kind, kind);
+  }
+  console.log("Packaged sources OK", specs.length);
   send("start", {
     files: [{ path: "E:/BigCreate/测试样本集/01_random.bin", format: "auto" }],
     length: 1000000,

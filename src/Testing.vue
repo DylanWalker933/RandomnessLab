@@ -6,6 +6,7 @@ import {
   Play,
   ChevronRight,
   Trash2,
+  Dices,
 } from "lucide-vue-next";
 import {
   page,
@@ -21,10 +22,13 @@ import {
   files,
   mode,
   pick,
-  last,
+  generating,
+  labOpen,
+  originName,
   type Source,
 } from "./lab";
 import { ask } from "./api";
+import Generator from "./Generator.vue";
 const formats = ["auto", "raw", "bits", "hex"],
   group = ref(""),
   scanning = ref("");
@@ -83,8 +87,10 @@ function selectFamily(f: string, select: boolean) {
         :disabled="p.stopping"
         @click="control(p.paused ? 'resume' : 'pause')"
       >
-        {{ t(p.paused ? "continue" : "pause") }}</button
-      ><button :disabled="p.stopping" @click="control('stop')">
+        {{ t(p.paused ? "continue" : "pause") }}</button><button
+        :disabled="p.stopping"
+        @click="control('stop')"
+      >
         {{ t("stop") }}
       </button>
     </div>
@@ -100,20 +106,30 @@ function selectFamily(f: string, select: boolean) {
             {{ t("format_" + m) }}
           </option>
         </select>
+        <button
+          :aria-expanded="labOpen"
+          :class="{ primary: labOpen }"
+          @click="labOpen = !labOpen"
+          :disabled="generating"
+        >
+          <Dices :size="16" />{{ t("lab") }}
+        </button>
         <button @click="pick(true)">
           <FolderPlus :size="16" />{{ t("folder") }}</button
-        ><button class="primary" @click="pick()">
+        ><button :class="{ primary: !labOpen }" @click="pick()">
           <FilePlus2 :size="16" />{{ t("add_files") }}
         </button>
       </div>
-      <button v-if="!files.length" class="drop" @click="pick()">
+      <Generator v-if="labOpen" @added="group = ''" />
+      <button v-if="!files.length && !labOpen" class="drop" @click="pick()">
         {{ t("drop") }}
       </button>
-      <template v-else
+      <template v-else-if="files.length"
         ><div class="row wrap my-3">
           <button @click="visible.forEach((f) => (f.selected = true))">
-            {{ t("select_all") }}</button
-          ><button @click="visible.forEach((f) => (f.selected = false))">
+            {{ t("select_all") }}</button><button
+            @click="visible.forEach((f) => (f.selected = false))"
+          >
             {{ t("clear") }}</button
           ><select v-model="group">
             <option value="">{{ t("group") }}</option>
@@ -136,7 +152,11 @@ function selectFamily(f: string, select: boolean) {
                   >{{ f.name }}</b
                 ></label
               ><small>{{ f.size.toLocaleString() }} B</small
-              ><select v-model="f.format" @change="f.info = undefined">
+              ><select
+                v-model="f.format"
+                :disabled="!!f.generated"
+                @change="f.info = undefined"
+              >
                 <option v-for="m in formats" :value="m">
                   {{ t("format_" + m) }}
                 </option></select
@@ -149,6 +169,12 @@ function selectFamily(f: string, select: boolean) {
                 <Trash2 :size="15" />
               </button>
             </div>
+            <p v-if="f.generated" class="source-kind">
+              {{ originName(f) }} · {{ f.generated.bits.toLocaleString() }} bit
+              <span v-if="f.generated.seed">
+                · {{ t("seed") }} = {{ f.generated.seed }}</span
+              >
+            </p>
             <template v-if="page === 'data'"
               ><p>{{ f.path }}</p>
               <div class="row">
@@ -182,6 +208,36 @@ function selectFamily(f: string, select: boolean) {
     <template v-if="page === 'run'"
       ><section>
         <div class="row wrap">
+          <label class="familyTitle grow">
+            <input type="checkbox" v-model="params.t0" />{{ t("t0") }}
+          </label>
+          <button
+            @click="
+              params.t0 = true;
+              params.tests = [];
+            "
+          >
+            {{ t("onlyT0") }}
+          </button>
+        </div>
+        <p>{{ t("t0_note") }}</p>
+        <p
+          v-if="
+            params.t0 &&
+            chosen.some(
+              (f) =>
+                (f.generated?.bits ??
+                  f.info?.bits ??
+                  (f.format === 'raw' ? f.size * 8 : Infinity)) < 3145728,
+            )
+          "
+          class="caution"
+        >
+          {{ t("t0short") }}
+        </p>
+      </section>
+      <section>
+        <div class="row wrap">
           <h2 class="mb-0">
             {{ t("standards_title") }} · {{ params.tests.length }} /
             {{ Object.keys(catalog.tests).length }}
@@ -190,8 +246,9 @@ function selectFamily(f: string, select: boolean) {
             class="end"
             @click="params.tests = Object.keys(catalog.tests)"
           >
-            {{ t("select_all") }}</button
-          ><button @click="params.tests = []">{{ t("clear") }}</button>
+            {{ t("select_all") }}</button><button @click="params.tests = []">
+            {{ t("clear") }}
+          </button>
         </div>
         <div class="grid3 mt-4">
           <div v-for="(name, f) in catalog.standards">
@@ -220,7 +277,7 @@ function selectFamily(f: string, select: boolean) {
           </div>
         </div>
       </section>
-      <section>
+      <section v-if="params.tests.length">
         <h2>{{ t("config") }}</h2>
         <div class="grid3">
           <div v-for="key in ['length', 'workers', 'alpha'] as const">
@@ -248,11 +305,16 @@ function selectFamily(f: string, select: boolean) {
       <div class="dock row wrap">
         <span
           >{{ t("files") }} {{ chosen.length }} · {{ t("items") }}
-          {{ params.tests.length }}</span
+          {{ params.tests.length }} {{ params.t0 ? "+ T0" : "" }}</span
         ><button
           class="primary end"
           @click="launch"
-          :disabled="!chosen.length || !params.tests.length || !!scanning"
+          :disabled="
+            !chosen.length ||
+            (!params.tests.length && !params.t0) ||
+            !!scanning ||
+            generating
+          "
         >
           <Play :size="16" />{{ t("start_tests") }}
         </button>

@@ -54,8 +54,11 @@ def connect(db):
             # A second desktop instance may have initialized the DB in between.
             if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
                 _create_tables(connection)
-                if db == DB and VERSION == '2.0.2':
-                    for version in ('v2.0.1', 'v2.0.0'):
+                if db == DB and VERSION in ('2.0.2', '2.1.0'):
+                    versions = ('v2.0.1', 'v2.0.0')
+                    if VERSION == '2.1.0':
+                        versions = ('v2.0.2', *versions)
+                    for version in versions:
                         previous = db.parent.parent / version / db.name
                         if previous.is_file():
                             _import_history(connection, previous.resolve())
@@ -110,7 +113,8 @@ def evaluate(sample, selected, db):
 
 
 class Run:
-    def __init__(self, files, selected, length, keep_tail, alpha, workers, preview, db=DB):
+    def __init__(self, files, selected, length, keep_tail, alpha, workers, preview, db=DB, *, t0=False):
+        self.t0 = t0
         self.files, self.selected = files, selected
         self.length, self.keep_tail = length, keep_tail
         self.alpha, self.workers, self.preview = alpha, workers, preview
@@ -125,7 +129,7 @@ class Run:
             "standards": {key: val.title for key, val in STANDARDS.items()},
             "alpha": self.alpha, "gm_alpha": 0.01, "length": self.length,
             "keep_tail": self.keep_tail, "workers": self.workers, "preview": self.preview,
-            "environment": f"{platform.platform()} / Python {platform.python_version()}",
+            "environment": f"{platform.platform()} / Python {platform.python_version()}", "t0": self.t0,
             "sources": [], "total": 0, "completed": 0, "cached": 0,
         }
         with closing(connect(self.db)) as connection, TemporaryDirectory(prefix="rnglab-") as directory:
@@ -134,13 +138,15 @@ class Run:
             status = "finished"
             try:
                 sources, samples = prepare(self.files, directory, self.length, self.keep_tail,
-                                           lambda message: emit("status", message))
+                                           lambda message: emit("status", message),
+                                           t0=self.t0, screen_only=self.t0 and not self.selected)
                 meta["sources"] = sources
                 if self.preview:
                     samples = samples[:10]
                 meta["total"] = len(samples)
-                emit("prepared", len(samples) * len(self.selected))
-                self.process(connection, samples, meta, emit)
+                if samples:
+                    emit("prepared", len(samples) * len(self.selected))
+                    self.process(connection, samples, meta, emit)
                 if self.cancelled.is_set():
                     status = "cancelled"
             except Exception as error:

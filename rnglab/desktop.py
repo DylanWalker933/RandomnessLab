@@ -10,6 +10,7 @@ from .catalog import VERSION, STANDARDS, TESTS
 from .engine import DB, Run, encode, connect, summarize, rows
 from .model import decision
 from .inputs import FORMATS, snapshot, file_format
+from .generate import generate, generators
 from .i18n import UI_TEXT, localize_error
 from .report import LABELS, dataset_ranges, export_report, report_workspace
 
@@ -154,6 +155,10 @@ def run_query(op, req, db):
 
 
 def query(op, req, db):
+    if op == 'generators':
+        return generators()
+    if op == 'generate':
+        return generate(req, Path(db).parent / 'generated')
     if op == 'system':
         return system_load()
     if op in ('results', 'sample', 'history', 'export', 'preview'):
@@ -178,15 +183,20 @@ def query(op, req, db):
 
 
 def make_run(req, db):
-    files = [(item['path'], item['format']) for item in req['files']]
+    files = [(item['path'], item['format'], item.get('generated')) for item in req['files']]
     tests = list(dict.fromkeys(req['tests']))
-    if not files or not tests or any(test not in TESTS for test in tests):
+    screening = req.get('t0') is True
+    if not files or not (tests or screening) or any(test not in TESTS for test in tests):
         raise ValueError(UI_TEXT['error_need_input'][req.get('lang', 0)])
+    if any(f not in FORMATS for _, f, _ in files):
+        raise ValueError(UI_TEXT['error_params'][req.get('lang', 0)])
+    if not tests:
+        return Run(files, [], 1_000_000, False, .01, 1, False, db, t0=True)
     length, workers, alpha = req['length'], req['workers'], req['alpha']
     if not (type(alpha) in (float, int) and type(length) is int and 1 <= length <= 20_000_000 and type(workers) is int
-            and 1 <= workers <= 16 and 0 < alpha < 1 and all(f in FORMATS for _, f in files)):
+            and 1 <= workers <= 16 and 0 < alpha < 1):
         raise ValueError(UI_TEXT['error_params'][req.get('lang', 0)])
-    return Run(files, tests, length, req['keep_tail'], alpha, workers, req['preview'], db)
+    return Run(files, tests, length, req['keep_tail'], alpha, workers, req['preview'], db, t0=screening)
 
 
 def requests():

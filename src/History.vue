@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { page, t, history, last, params, files, busy } from "./lab";
+import { page, t, history, last, params, files, busy, hasResults } from "./lab";
 import { ask } from "./api";
 import { FolderClock } from "lucide-vue-next";
 const q = ref(""),
@@ -10,7 +10,12 @@ const selected = computed(() =>
   page.value === "home"
     ? history.value.slice(0, 4)
     : history.value.filter((x) =>
-        [x[2].start, ...x[2].tests, ...x[2].sources.map((s: any) => s.path)]
+        [
+          x[2].start,
+          x[2].t0 ? "BSI AIS 31 T0" : "",
+          ...x[2].tests,
+          ...x[2].sources.map((s: any) => s.path),
+        ]
           .join(" ")
           .toLowerCase()
           .includes(q.value.toLowerCase()),
@@ -27,6 +32,7 @@ async function restore(meta: any) {
     const old = files.value.find((x) => x.path === f.path);
     const row = old || f;
     row.format = meta.sources[i].format;
+    row.generated = meta.sources[i].generated;
     row.selected = true;
     row.info = undefined;
     if (!old) files.value.push(row);
@@ -36,6 +42,7 @@ async function restore(meta: any) {
     workers: meta.workers,
     alpha: meta.alpha,
     preview: meta.preview,
+    t0: !!meta.t0,
     keep_tail: meta.keep_tail,
     tests: [...meta.tests],
   });
@@ -98,6 +105,7 @@ async function compareRuns() {
           {{ row[2].sources.length }} {{ t("files") }} ·
           {{ row[2].completed }} / {{ row[2].total }} {{ t("sample") }} ·
           {{ row[2].tests.length }} {{ t("items") }}
+          <span v-if="row[2].t0"> · T0</span>
         </p>
       </div>
       <button
@@ -110,7 +118,7 @@ async function compareRuns() {
           last = row;
           page = key;
         "
-        :disabled="!row[2].completed"
+        :disabled="!hasResults(row[2])"
       >
         {{ t(key) }}
       </button>

@@ -14,6 +14,7 @@ import {
   Plus,
   ArrowUpRight,
   FolderClock,
+  Dices,
   X,
 } from "lucide-vue-next";
 import Testing from "./Testing.vue";
@@ -33,6 +34,7 @@ import {
   files,
   history,
   keys,
+  labOpen,
 } from "./lab";
 import "./style.css";
 const icons = {
@@ -138,17 +140,37 @@ onMounted(async () => {
             <template v-if="history.length"
               ><div class="row wrap mb-4">
                 <div v-for="(n, key) in counts" class="mr-6">
-                  <b class="block text-2xl">{{ n.toLocaleString() }}</b
-                  ><span class="muted">{{ t(String(key)) }}</span>
+                  <b class="block text-2xl">{{ n.toLocaleString() }}</b><span
+                    class="muted"
+                    >{{ t(String(key)) }}</span
+                  >
                 </div>
               </div></template
             >
             <template v-else
               ><h2>{{ t("intro") }}</h2>
               <p>{{ t("hint") }}</p></template
-            ><button class="primary" @click="page = 'data'">
-              {{ t("goData") }} <ArrowUpRight :size="17" />
-            </button>
+            >
+            <div class="row wrap">
+              <button
+                class="primary"
+                @click="
+                  labOpen = false;
+                  page = 'data';
+                "
+              >
+                {{ t("goData") }} <ArrowUpRight :size="17" />
+              </button>
+              <button
+                :disabled="!ready || busy"
+                @click="
+                  labOpen = true;
+                  page = 'data';
+                "
+              >
+                <Dices :size="17" /> {{ t("lab") }}
+              </button>
+            </div>
           </section>
           <div class="grid3">
             <button
@@ -156,8 +178,9 @@ onMounted(async () => {
               v-for="(name, f) in catalog.standards"
               @click="page = 'guide'"
             >
-              <b>{{ f === "gm" ? "GM/T" : String(f).toUpperCase() }}</b
-              ><span>{{ name }}</span
+              <b>{{ f === "gm" ? "GM/T" : String(f).toUpperCase() }}</b><span>{{
+                name
+              }}</span
               ><small>{{ keys(String(f)).length }} {{ t("items") }}</small
               ><ArrowUpRight :size="17" />
             </button>

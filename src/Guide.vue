@@ -142,6 +142,11 @@ const explanations: Record<string, string[]> = {
     <p>{{ t("meaning") }}</p>
     <b>NIST / Coron · P ≥ α &nbsp; GM/T · P ≥ 0.01</b>
   </section>
+  <section>
+    <h2>{{ t("t0") }}</h2>
+    <p>{{ t("t0_note") }}</p>
+    <code>AIS 20/31 · 2011 · §189 · 65,536 × 48 bit</code>
+  </section>
   <section v-for="(title, f) in catalog.standards">
     <h2>{{ title }}</h2>
     <div v-for="k in keys(String(f))" class="source">
