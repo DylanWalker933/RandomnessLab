@@ -10,7 +10,7 @@ from .catalog import VERSION, STANDARDS, TESTS
 from .engine import DB, Run, encode, connect, summarize, rows
 from .model import decision
 from .inputs import FORMATS, snapshot, file_format
-from .generate import generate, generators
+from .generate import generate, generate_batch, generators
 from .i18n import UI_TEXT, localize_error
 from .report import LABELS, dataset_ranges, export_report, report_workspace
 
@@ -95,7 +95,7 @@ def results(connection, run_id, meta, req):
                 byFile=by_file, byTest=by_test, testOrder=list(by_test), points=points, ids=sample_ids)
 
 
-def run_query(op, req, db):
+def run_query(op, req, db, progress):
     with closing(connect(db)) as connection:
         if op == 'history':
             return [(key, status, json.loads(raw)) for key, status, raw in connection.execute(
@@ -104,6 +104,7 @@ def run_query(op, req, db):
         status, raw = connection.execute('SELECT status,meta FROM runs WHERE id=?', (run_id,)).fetchone()
         meta = json.loads(raw)
         if op in ('preview', 'export'):
+            progress('exportPrepare', 0, 1)
             selected = [r for r in dataset_ranges(meta) if r[0]['id'] in req['sources']]
             if not selected or not req['languages'] or not all(i in range(3) for i in req['languages']):
                 raise ValueError('Invalid report selection')
@@ -119,7 +120,7 @@ def run_query(op, req, db):
                 with TemporaryDirectory() as directory:
                     path = Path(directory) / 'preview.html'
                     meta['include_details'] = False
-                    export_report(path, db, run_id, status, meta, req['languages'], 'html')
+                    export_report(path, db, run_id, status, meta, req['languages'], 'html', progress)
                     return path.read_text(encoding='utf8').partition('<script>')[0] + '</body></html>'
             filename = Path(req['path'])
             lang = req.get('lang', 0)
@@ -128,7 +129,8 @@ def run_query(op, req, db):
                 # without truncating an existing report if the write fails.
                 with report_workspace('rnglab-export-', filename.parent) as directory:
                     outputs = export_report(directory / filename.name, db, run_id, status, meta,
-                                            req['languages'], req['format'])
+                                            req['languages'], req['format'], progress)
+                    progress('exportSave', 0, 1)
                     destinations = [filename.parent / p.name for p in outputs]
                     for dest in destinations:
                         if dest.exists() and dest != filename:
@@ -154,15 +156,17 @@ def run_query(op, req, db):
             return dict(record=json.loads(record), details=details)
 
 
-def query(op, req, db):
+def query(op, req, db, progress=lambda *_: None):
     if op == 'generators':
         return generators()
     if op == 'generate':
         return generate(req, Path(db).parent / 'generated')
+    if op == 'generate_batch':
+        return generate_batch(req, Path(db).parent / 'generated', progress)
     if op == 'system':
         return system_load()
     if op in ('results', 'sample', 'history', 'export', 'preview'):
-        return run_query(op, req, db)
+        return run_query(op, req, db, progress)
     if op == 'inspect':
         return inspect_file(req['path'], req['format'])
     if op == 'files':
@@ -249,12 +253,29 @@ def serve(db=DB):
         except Exception as exc:
             emit('finish', [run.id, 'error', {'error': str(exc)}])
 
+    def background(request):
+        def progress(stage, done, total):
+            emit('task', dict(id=request['id'], stage=stage, done=done, total=total))
+        try:
+            result = query(request['op'], request, db, progress)
+            emit('reply', dict(id=request['id'], result=result))
+        except Exception as exc:
+            emit('reply', dict(id=request['id'], error=localize_error(str(exc), request.get('lang', 0))))
+
+    tasks = {}
     try:
         for line in requests():
             req = {}
             try:
                 req = json.loads(line)
                 op = req['op']
+                if op in ('export', 'preview', 'generate_batch', 'generate'):
+                    slot = 'report' if op in ('export', 'preview') else 'generator'
+                    if slot in tasks and tasks[slot].is_alive():
+                        raise ValueError('Busy')
+                    tasks[slot] = Thread(target=background, args=(req,))
+                    tasks[slot].start()
+                    continue
                 if op == 'start':
                     if worker and worker.is_alive():
                         raise ValueError('Busy')
@@ -276,3 +297,5 @@ def serve(db=DB):
             active.cancelled.set()
         if worker:
             worker.join()
+        for task in tasks.values():
+            task.join()

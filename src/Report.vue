@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, reactive, watch } from "vue";
+import { computed, ref, reactive, watch, onUnmounted } from "vue";
 import { save } from "@tauri-apps/plugin-dialog";
-import { ask, lang } from "./api";
+import { ask, lang, error, type Task } from "./api";
 import {
   history,
   t,
@@ -11,6 +11,29 @@ import {
   hasResults,
   originName,
 } from "./lab";
+const task = ref<Task>(),
+  elapsed = ref(0);
+let timer: number | undefined;
+onUnmounted(() => window.clearInterval(timer));
+const percent = computed(() => {
+  const s = task.value;
+  if (!s) return 0;
+  const weight = options.format.includes("pdf") ? 23 : 92;
+  return Math.round(
+    (
+      {
+        exportPrepare: 2,
+        exportWrite: 4 + (weight * s.done) / s.total,
+        exportPrint: 28 + (65 * s.done) / s.total,
+        exportMerge: 95,
+        exportSave: 99,
+      } as Record<string, number>
+    )[s.stage] || 0,
+  );
+});
+function track(p: Task) {
+  task.value = p;
+}
 const options = reactive({
   sources: [] as number[],
   languages: [lang.value],
@@ -41,6 +64,17 @@ watch(options, () => {
 });
 async function generate(view = false) {
   pending.value = true;
+  error.value = "";
+  task.value = undefined;
+  elapsed.value = 0;
+  function start() {
+    const begin = Date.now();
+    timer = window.setInterval(
+      () => (elapsed.value = Math.floor((Date.now() - begin) / 1000)),
+      500,
+    );
+    track({ stage: "exportPrepare", done: 0, total: 1 });
+  }
   outputs.value = [];
   try {
     const payload = {
@@ -50,7 +84,8 @@ async function generate(view = false) {
         options.chart && ["html", "html_pdf", "pdf"].includes(options.format),
     };
     if (view) {
-      preview.value = await ask("preview", payload);
+      start();
+      preview.value = await ask("preview", payload, track);
       return;
     }
     const ext = options.format.split("_")[0];
@@ -58,8 +93,12 @@ async function generate(view = false) {
       defaultPath: `RandomnessLab-${payload.run.slice(0, 8)}.${ext}`,
       filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
     });
-    if (path) outputs.value = await ask("export", { ...payload, path });
+    if (path) {
+      start();
+      outputs.value = await ask("export", { ...payload, path }, track);
+    }
   } finally {
+    window.clearInterval(timer);
     pending.value = false;
   }
 }
@@ -149,6 +188,25 @@ async function generate(view = false) {
         </button>
       </div>
     </fieldset>
+    <div
+      v-if="(pending && task) || outputs.length"
+      role="status"
+      class="export-progress"
+    >
+      <div class="row wrap">
+        <b>{{ pending && task ? t(task.stage) : t("status_saved") }}</b>
+        <span v-if="pending && task && task.total > 1"
+          >{{ task.done }} / {{ task.total }}</span
+        >
+        <small class="end">{{ t("duration") }} {{ elapsed }} s</small>
+        <b>{{ pending ? percent : 100 }}%</b>
+      </div>
+      <progress
+        :aria-label="t('export_report')"
+        max="100"
+        :value="pending ? percent : 100"
+      />
+    </div>
     <p v-for="path in outputs">{{ t("status_saved") }} · {{ path }}</p>
   </section>
   <iframe
@@ -158,3 +216,19 @@ async function generate(view = false) {
     class="mt-4 w-full h-[75vh] rounded-xl"
   />
 </template>
+<style scoped>
+.export-progress {
+  padding: 12px 16px;
+  margin-top: 12px;
+  background: #eff6ff;
+  color: #2254a4;
+  border-radius: 10px;
+  position: sticky;
+  bottom: 0;
+}
+.export-progress progress {
+  display: block;
+  margin: 6px 0 0;
+  height: 12px;
+}
+</style>

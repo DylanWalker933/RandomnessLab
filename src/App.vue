@@ -190,7 +190,7 @@ onMounted(async () => {
         <Testing v-else-if="page === 'run' || page === 'data'" />
         <Analysis v-else-if="page === 'analysis'" />
         <HistoryList v-else-if="page === 'history'" />
-        <Report v-else-if="page === 'report'" />
+
         <Guide v-else-if="page === 'guide'" />
         <section v-else-if="page === 'settings'">
           <h2>{{ t("language") }}</h2>
@@ -211,6 +211,7 @@ onMounted(async () => {
           <h2>{{ t("storage") }}</h2>
           <p>{{ catalog.db }}</p>
         </section>
+        <KeepAlive><Report v-if="page === 'report'" /></KeepAlive>
       </div>
     </main>
   </div>

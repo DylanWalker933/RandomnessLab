@@ -54,10 +54,12 @@ def connect(db):
             # A second desktop instance may have initialized the DB in between.
             if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
                 _create_tables(connection)
-                if db == DB and VERSION in ('2.0.2', '2.1.0'):
+                if db == DB and VERSION in ('2.0.2', '2.1.0', '2.1.1'):
                     versions = ('v2.0.1', 'v2.0.0')
-                    if VERSION == '2.1.0':
+                    if VERSION in ('2.1.0', '2.1.1'):
                         versions = ('v2.0.2', *versions)
+                    if VERSION == '2.1.1':
+                        versions = ('v2.1.0', *versions)
                     for version in versions:
                         previous = db.parent.parent / version / db.name
                         if previous.is_file():

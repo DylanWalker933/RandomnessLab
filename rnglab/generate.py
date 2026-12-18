@@ -100,6 +100,41 @@ def validate(kind, bits, seed):
     return seed
 
 
+def _batch_seed(kind, seed, index):
+    if not index or seed is None:
+        return seed
+    if kind == "nist_lcg":
+        return str((int(seed) - 1 + index) % 2147483646 + 1)
+    if kind == "nist_sha1":
+        return f"{(int(seed, 16) + index) % (1 << 160):040x}"
+    return sha256(f"{seed}\0{index}".encode("utf8")).hexdigest()
+
+
+def generate_batch(req, folder, progress):
+    kind, bits, count = req['kind'], req['bits'], req['count']
+    seed = validate(kind, bits, req.get("seed", SEEDS.get(kind)))
+    if type(count) is not int or not 2 <= count <= 1000 or kind.startswith('reference:'):
+        raise ValueError(INPUT_ERROR_TEXT["gen_count"][0])
+    parent = Path(req['directory']) if req.get('directory') else folder
+    directory = parent / f"{kind}-{bits}-{uuid4().hex[:8]}"
+    directory.mkdir(parents=True)
+    suffix = ".bits" if bits % 8 else ".bin"
+    files = []
+    try:
+        for index in range(count):
+            path = directory / f"{kind}-{bits}-{index + 1:04d}{suffix}"
+            files.append(generate(dict(kind=kind, bits=bits, path=path,
+                                       seed=_batch_seed(kind, seed, index)), directory))
+            progress("genBusy", index + 1, count)
+    except Exception:
+        # Never touch pre-existing files in the user's chosen parent directory.
+        for item in files:
+            Path(item['path']).unlink(missing_ok=True)
+        directory.rmdir()
+        raise
+    return files
+
+
 def generate(req, folder):
     kind, bits = req["kind"], req["bits"]
     seed = validate(kind, bits, req.get("seed", SEEDS.get(kind)))

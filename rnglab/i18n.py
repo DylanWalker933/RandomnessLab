@@ -128,6 +128,9 @@ UI_TEXT = {
 }
 
 INPUT_ERROR_TEXT = {
+    "gen_count": ("批量生成支持 2 至 1000 个文件，固定参考样本请单独导出。",
+                  "Generate 2 to 1,000 files per batch. Export fixed references individually.",
+                  "Générez de 2 à 1 000 fichiers par lot. Exportez les références séparément."),
     "gen_length": ("请选择有效的生成源和比特数", "Choose a valid source and bit length",
                    "Choisissez une source et une longueur valides"),
     "gen_seed": ("请输入 1 至 80 个可打印的种子字符", "Enter 1 to 80 printable seed characters",

@@ -1,6 +1,6 @@
 """The three report languages share one set of fields and rendering functions."""
 
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 import csv
 from html import escape
 import json
@@ -228,12 +228,55 @@ def batch_rows_with_state(summary, meta, lang):
         yield row["state"], batch_row(row, meta, lang)
 
 
+PDF_ROWS = 1200
+
+
+class ReportStream:
+    """One continuous HTML document, plus bounded print jobs at complete row boundaries."""
+
+    def __init__(self, html, print_dir, head):
+        self.html = html
+        self.print_dir = print_dir
+        self.head = head
+        self.blocks = []
+        self.pages = []
+        self.buffer = []
+        self.rows = 0
+
+    def write(self, text):
+        if self.html:
+            self.html.write(text)
+        if self.print_dir:
+            self.buffer.append(text)
+
+    def begin(self, opening, closing):
+        self.blocks.append((opening, closing))
+        self.write(opening)
+
+    def end(self):
+        self.write(self.blocks.pop()[1])
+
+    def split(self, final=False):
+        if not self.print_dir or (not final and self.rows < PDF_ROWS):
+            return
+        path = self.print_dir / f'part-{len(self.pages)}.html'
+        with path.open('w', encoding='utf8') as part:
+            part.write(self.head)
+            part.writelines(self.buffer)
+            part.writelines(end for _, end in reversed(self.blocks))
+            part.write('</main></div></body></html>')
+        self.pages.append(path)
+        self.buffer = [opening for opening, _ in self.blocks]
+        self.rows = 0
+
+
 def html_table(stream, headers, records, class_name="", with_state=False):
-    stream.write(f'<div class="table-scroll"><table class="{class_name}"><thead><tr>')
-    for heading in headers:
-        stream.write(f"<th>{escape(str(heading))}</th>")
-    stream.write("</tr></thead><tbody>\n")
+    headings = "".join(f"<th>{escape(str(heading))}</th>" for heading in headers)
+    stream.begin(f'<div class="table-scroll"><table class="{class_name}"><thead><tr>'
+                 f'{headings}</tr></thead><tbody>\n', "</tbody></table></div>\n")
     for record in records:
+        stream.split()
+        stream.rows += 1
         state = None
         if with_state:
             state, record = record
@@ -241,7 +284,7 @@ def html_table(stream, headers, records, class_name="", with_state=False):
         stream.write(f"<tr{row_class}>" + "".join(
             f'<td data-label="{escape(str(headers[index]))}">{escape(str(cell))}</td>'
             for index, cell in enumerate(record)) + "</tr>\n")
-    stream.write("</tbody></table></div>\n")
+    stream.end()
 
 
 def word_table(doc, headers, records):
@@ -566,11 +609,12 @@ def html_sidebar(stream, selected, status, meta):
     stream.write("</section></aside>")
 
 
-def html_language_section(stream, connection, run_id, status, meta, lang):
+def html_language_section(stream, connection, run_id, status, meta, lang, dataset_done):
     statuses, verdict, sections, detail_headers, summary = report_sections(
         connection, run_id, status, meta, lang)
     code = LANGUAGES[lang]
-    stream.write(f'<section class="report-language" id="{code}" lang="{code}">')
+    stream.split()
+    stream.begin(f'<section class="report-language" id="{code}" lang="{code}">', '</section>')
     if meta.get('cover'):
         stream.write('<section class="content-card" style="break-after:page;padding:10% 6%;overflow-wrap:anywhere">')
         stream.write(f'<b>RandomnessLab · {escape(meta["version"])}</b><h1>{tr("title", lang)}</h1>')
@@ -602,8 +646,9 @@ def html_language_section(stream, connection, run_id, status, meta, lang):
             "run": "meta-table", "sources": "source-table",
             "settings": "settings-table", "summary": "summary-table", "t0": "screen-table",
         }[key]
-        stream.write(f'<section class="content-card" id="{code}-{key}">')
-        stream.write(f"<h2>{tr(key, lang)}</h2>")
+        stream.split()
+        stream.begin(f'<section class="content-card" id="{code}-{key}"><h2>{tr(key, lang)}</h2>',
+                     '</section>')
         if key == "t0":
             stream.write(f'<p>{tr("t0_note", lang)}</p>')
             html_table(stream, headings, screening_rows(meta, lang), table_class, with_state=True)
@@ -613,44 +658,46 @@ def html_language_section(stream, connection, run_id, status, meta, lang):
                 table_class, with_state=True)
         else:
             html_table(stream, headings, records, table_class)
-        stream.write("</section>")
-    stream.write(f'<section class="content-card" id="{code}-datasets">')
-    stream.write(f"<h2>{tr('datasets', lang)}</h2>")
-    for source, start, end in dataset_ranges(meta):
-        stream.write(
-            f'<article class="dataset-block" id="{code}-dataset-{source["id"]}">')
-        stream.write('<div class="dataset-header">')
-        stream.write(f'<span class="dataset-badge">D{source["id"]}</span>')
-        stream.write(
+        stream.end()
+    stream.split()
+    stream.begin(f'<section class="content-card" id="{code}-datasets"><h2>{tr("datasets", lang)}</h2>',
+                 '</section>')
+    for index, (source, start, end) in enumerate(dataset_ranges(meta), 1):
+        stream.split()
+        stream.begin(
+            f'<article class="dataset-block" id="{code}-dataset-{source["id"]}">'
+            f'<div class="dataset-header"><span class="dataset-badge">D{source["id"]}</span>'
             f'<div><div class="dataset-title">{escape(Path(source["path"]).name)}</div>'
-            f'<div class="dataset-path">{escape(source["path"])}</div></div></div>')
+            f'<div class="dataset-path">{escape(source["path"])}</div></div></div>', '</article>')
         html_table(
             stream, [tr("field", lang), tr("value", lang)],
             dataset_meta_rows(source, lang), "meta-table")
-        if not meta["tests"]:
-            stream.write("</article>")
-            continue
-        if start > end:
+        if meta["tests"] and start > end:
             stream.write(f'<div class="dataset-empty">{tr("no_records", lang)}</div>')
-        else:
+        elif meta["tests"]:
             _, dataset_summary = summarize(
                 dataset_records(connection, run_id, start, end), meta)
-            stream.write(f'<h3 class="dataset-subtitle">{tr("summary", lang)}</h3>')
+            stream.split()
+            stream.begin(f'<h3 class="dataset-subtitle">{tr("summary", lang)}</h3>', '')
             html_table(
                 stream, [tr(k, lang) for k in SUMMARY_KEYS],
                 batch_rows_with_state(dataset_summary, meta, lang),
                 "summary-table", with_state=True)
+            stream.end()
             if meta.get('include_details', True):
-                stream.write(f'<h3 class="dataset-subtitle">{tr("details", lang)}</h3>')
+                stream.split()
+                stream.begin(f'<h3 class="dataset-subtitle">{tr("details", lang)}</h3>', '')
                 html_table(
                     stream, detail_headers,
                     details_with_state(dataset_records(connection, run_id, start, end), meta, lang),
                     "detail-table", with_state=True)
-        stream.write("</article>")
+                stream.end()
+        stream.end()
+        dataset_done(index)
     if meta["tests"] and not any(start <= end for _, start, end in dataset_ranges(meta)):
         stream.write(f'<div class="dataset-empty">{tr("no_records", lang)}</div>')
-    stream.write("</section>")
-    stream.write("</section>")
+    stream.end()
+    stream.end()
 
 
 def word_language_section(document, connection, run_id, status, meta, lang):
@@ -681,7 +728,8 @@ def word_language_section(document, connection, run_id, status, meta, lang):
     return detail_headers
 
 
-def export(path, db, run_id, status, meta, lang=0, languages=None):
+def export(path, db, run_id, status, meta, lang=0, languages=None, *,
+           progress=lambda *_: None, print_dir=None, keep_html=True):
     path = Path(path)
     selected = selected_languages(lang, languages)
     with closing(connect(db)) as connection:
@@ -710,6 +758,7 @@ def export(path, db, run_id, status, meta, lang=0, languages=None):
             document.styles["Heading 1"].paragraph_format.keep_with_next = True
             csv_paths = []
             for index, report_lang in enumerate(selected):
+                progress("exportWrite", index, len(selected))
                 if index:
                     document.add_page_break()
                 if path.suffix.lower() == '.csv':
@@ -727,23 +776,34 @@ def export(path, db, run_id, status, meta, lang=0, languages=None):
                     writer.writerow([*detail_headers, tr("origin", report_lang), tr("file_sha", report_lang)])
                     writer.writerows(details(report_records(connection, run_id, meta), meta, report_lang))
                 csv_paths.append(csv_path)
+            progress("exportWrite", len(selected), len(selected))
             if path.suffix.lower() == '.csv':
                 return tuple(csv_paths)
             document.save(path)
             return (path, *csv_paths)
 
-        with path.open("w", encoding="utf-8") as stream:
-            stream.write(f'<!doctype html><html lang="{LANGUAGES[selected[0]]}"><head>')
-            stream.write('<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">')
-            stream.write(f"<title>{tr('title', selected[0])}</title>{html_style()}</head><body>")
-            stream.write('<div class="report-shell">')
-            html_sidebar(stream, selected, status, meta)
-            stream.write('<main class="report-main">')
-            for report_lang in selected:
-                html_language_section(
-                    stream, connection, run_id, status, meta, report_lang)
-            stream.write("</main></div>")
-            stream.write("""<script>
+        with (path.open("w", encoding="utf-8") if keep_html else nullcontext()) as html:
+            head = (f'<!doctype html><html lang="{LANGUAGES[selected[0]]}"><head>'
+                    '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                    f"<title>{tr('title', selected[0])}</title>{html_style()}</head><body>"
+                    '<div class="report-shell">')
+            main = '<main class="report-main">'
+            if html:
+                html.write(head)
+                html_sidebar(html, selected, status, meta)
+                html.write(main)
+            stream = ReportStream(html, print_dir, head + main)
+            count = len(meta['sources'])
+            for index, report_lang in enumerate(selected):
+                def dataset_done(n):
+                    progress('exportWrite', index * count + n, len(selected) * count)
+                dataset_done(0)
+                html_language_section(stream, connection, run_id, status, meta, report_lang, dataset_done)
+            stream.split(final=True)
+            if not html:
+                return stream.pages
+            html.write("</main></div>")
+            html.write("""<script>
 const links=[...document.querySelectorAll('[data-toc-target]')];
 const byId=new Map(links.map(link=>[link.dataset.tocTarget,link]));
 if('IntersectionObserver'in window){
@@ -754,7 +814,7 @@ const active=byId.get(entry.target.id);if(active)active.classList.add('active');
 },{rootMargin:'-15% 0px -70% 0px',threshold:0});
 document.querySelectorAll('.content-card[id]').forEach(section=>observer.observe(section));}
 </script></body></html>""")
-        return (path,)
+        return stream.pages if print_dir else (path,)
 
 
 def find_pdf_browser():
@@ -812,7 +872,7 @@ def _pdf_complete(path):
         return False
 
 
-PDF_TIMEOUT = 120
+PDF_TIMEOUT = 180  # per bounded print job, not per report
 
 
 def _wait_for_pdf(printed, deadline):
@@ -848,12 +908,12 @@ def export_pdf(html_path, pdf_path):
         deadline = time.monotonic() + PDF_TIMEOUT
         try:
             result = subprocess.run(
-                command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 timeout=PDF_TIMEOUT, creationflags=creationflags)
         except subprocess.TimeoutExpired as error:
             raise RuntimeError("PDF generation timed out") from error
         if result.returncode:
-            detail = result.stderr.decode('utf-8', errors='replace').strip()
+            detail = (result.stderr or b'').decode('utf-8', errors='replace').strip()
             raise RuntimeError(f'PDF generation failed ({result.returncode}): {detail}')
         _wait_for_pdf(printed, deadline)
         # The destination may be on another volume. Replace only after
@@ -867,24 +927,46 @@ def export_pdf(html_path, pdf_path):
         return pdf_path
 
 
-def export_report(path, db, run_id, status, meta, languages=None, output_format="html"):
+def _print_parts(parts, destination, progress):
+    count = len(parts)
+    progress("exportPrint", 0, count)
+    if count == 1:
+        export_pdf(parts[0], destination)
+        progress("exportPrint", 1, 1)
+        return
+
+    import pikepdf
+    with pikepdf.Pdf.new() as combined:
+        for index, part in enumerate(parts, 1):
+            printed = export_pdf(part, part.with_suffix('.pdf'))
+            with pikepdf.Pdf.open(printed, attempt_recovery=False) as chunk:
+                if not len(chunk.pages):
+                    raise RuntimeError("Empty PDF part")
+                combined.pages.extend(chunk.pages)
+            progress("exportPrint", index, count)
+        progress("exportMerge", 0, 1)
+        with report_workspace('rnglab-merge-', destination.parent) as folder:
+            staged = folder / 'merged.pdf'
+            combined.save(staged)
+            with pikepdf.Pdf.open(staged, attempt_recovery=False) as check:
+                if len(check.pages) != len(combined.pages) or not _pdf_complete(staged):
+                    raise RuntimeError('Incomplete merged PDF')
+            staged.replace(destination)
+
+
+def export_report(path, db, run_id, status, meta, languages=None, output_format="html",
+                  progress=lambda *_: None):
     if output_format not in REPORT_FORMATS:
         raise ValueError(f"Unknown report format: {output_format}")
     path = Path(path)
-    if output_format in ('docx', 'csv'):
+    if output_format in ('html', 'docx', 'csv'):
         return export(path.with_suffix('.' + output_format), db, run_id, status, meta,
-                      languages=languages)
-    if output_format == "html":
-        return export(path.with_suffix(".html"), db, run_id, status, meta,
-                      languages=languages)
+                      languages=languages, progress=progress)
     pdf_path = path.with_suffix(".pdf")
-    if output_format == "pdf":
-        with report_workspace('rnglab-html-') as directory:
-            temporary_html = directory / 'report.html'
-            export(temporary_html, db, run_id, status, meta, languages=languages)
-            export_pdf(temporary_html, pdf_path)
-        return (pdf_path,)
     html_path = path.with_suffix(".html")
-    export(html_path, db, run_id, status, meta, languages=languages)
-    export_pdf(html_path, pdf_path)
-    return (html_path, pdf_path)
+    keep = output_format == "html_pdf"
+    with report_workspace('rnglab-html-') as directory:
+        parts = export(html_path, db, run_id, status, meta, languages=languages,
+                       progress=progress, print_dir=directory, keep_html=keep)
+        _print_parts(parts, pdf_path, progress)
+    return (html_path, pdf_path) if keep else (pdf_path,)

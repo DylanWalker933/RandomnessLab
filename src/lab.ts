@@ -10,6 +10,42 @@ export const words: Record<string, string[]> = {
   generators: ["随机数生成器", "Generators", "Générateurs"],
   reference: ["NIST 参考样本", "NIST references", "Références NIST"],
   genAdd: ["生成并加入数据集", "Generate and add", "Générer et ajouter"],
+  fileCount: ["文件数量", "Files", "Fichiers"],
+  perFile: ["每个文件的位数", "Bits per file", "Bits par fichier"],
+  totalBytes: ["预计占用", "Estimated size", "Taille estimée"],
+  rangeError: [
+    "文件数需为 1–1,000 的整数",
+    "Enter 1–1,000 whole files",
+    "Saisissez un entier de 1 à 1 000",
+  ],
+  batchHelp: [
+    "首份使用所填种子，后续文件自动派生种子。",
+    "The first file uses this seed. Later seeds are derived automatically.",
+    "La première graine est celle saisie. Les suivantes sont dérivées automatiquement.",
+  ],
+  t0ShortName: [
+    "T0 不相交性检验",
+    "T0 disjointness test",
+    "T0 · Test de disjonction",
+  ],
+  t0Scope: [
+    "每个文件前 3,145,728 位",
+    "First 3,145,728 bits per file",
+    "3 145 728 premiers bits par fichier",
+  ],
+  exportPrepare: ["准备报告", "Preparing report", "Préparation du rapport"],
+  exportWrite: ["整理报告内容", "Preparing content", "Préparation du contenu"],
+  exportPrint: [
+    "渲染 PDF 分段",
+    "Rendering PDF sections",
+    "Rendu des parties PDF",
+  ],
+  exportMerge: [
+    "合并并校验 PDF",
+    "Merging and checking PDF",
+    "Fusion et vérification du PDF",
+  ],
+  exportSave: ["保存文件", "Saving files", "Enregistrement des fichiers"],
   genBusy: ["正在生成…", "Generating…", "Génération…"],
   localFile: [
     "自动保存到本版数据目录",

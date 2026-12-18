@@ -50,9 +50,18 @@ async function inspect(file: Source) {
   }
 }
 function selectFamily(f: string, select: boolean) {
+  if (f === "bsi") params.t0 = select;
   const all = keys(f);
   params.tests = params.tests.filter((k) => !all.includes(k));
   if (select) params.tests.push(...all);
+}
+function familyState(f: string) {
+  const selected = keys(f).map((k) => params.tests.includes(k));
+  if (f === "bsi") selected.push(params.t0);
+  return {
+    checked: selected.every(Boolean),
+    indeterminate: selected.some(Boolean) && !selected.every(Boolean),
+  };
 }
 </script>
 <template>
@@ -208,45 +217,24 @@ function selectFamily(f: string, select: boolean) {
     <template v-if="page === 'run'"
       ><section>
         <div class="row wrap">
-          <label class="familyTitle grow">
-            <input type="checkbox" v-model="params.t0" />{{ t("t0") }}
-          </label>
-          <button
-            @click="
-              params.t0 = true;
-              params.tests = [];
-            "
-          >
-            {{ t("onlyT0") }}
-          </button>
-        </div>
-        <p>{{ t("t0_note") }}</p>
-        <p
-          v-if="
-            params.t0 &&
-            chosen.some(
-              (f) =>
-                (f.generated?.bits ??
-                  f.info?.bits ??
-                  (f.format === 'raw' ? f.size * 8 : Infinity)) < 3145728,
-            )
-          "
-          class="caution"
-        >
-          {{ t("t0short") }}
-        </p>
-      </section>
-      <section>
-        <div class="row wrap">
           <h2 class="mb-0">
-            {{ t("standards_title") }} · {{ params.tests.length }} /
-            {{ Object.keys(catalog.tests).length }}
+            {{ t("standards_title") }} ·
+            {{ params.tests.length + Number(params.t0) }} /
+            {{ Object.keys(catalog.tests).length + 1 }}
           </h2>
           <button
             class="end"
-            @click="params.tests = Object.keys(catalog.tests)"
+            @click="
+              params.tests = Object.keys(catalog.tests);
+              params.t0 = true;
+            "
           >
-            {{ t("select_all") }}</button><button @click="params.tests = []">
+            {{ t("select_all") }}</button><button
+            @click="
+              params.tests = [];
+              params.t0 = false;
+            "
+          >
             {{ t("clear") }}
           </button>
         </div>
@@ -255,21 +243,56 @@ function selectFamily(f: string, select: boolean) {
             <label class="familyTitle"
               ><input
                 type="checkbox"
-                :checked="
-                  keys(String(f)).every((k) => params.tests.includes(k))
-                "
-                :indeterminate="
-                  keys(String(f)).some((k) => params.tests.includes(k)) &&
-                  !keys(String(f)).every((k) => params.tests.includes(k))
-                "
+                v-bind="familyState(String(f))"
                 @change="
                   selectFamily(
                     String(f),
                     ($event.target as HTMLInputElement).checked,
                   )
                 "
-              />{{ name }}</label
-            ><label class="test" v-for="k in keys(String(f))"
+              />{{ f === "bsi" ? "BSI AIS 20/31" : name }}</label
+            >
+            <template v-if="f === 'bsi'">
+              <div class="t0-card" :class="{ active: params.t0 }">
+                <label :title="t('t0_note')"
+                  ><input
+                    type="checkbox"
+                    :aria-label="t('t0')"
+                    v-model="params.t0"
+                  /><b>{{ t("t0ShortName") }}</b></label
+                >
+                <p>{{ t("t0Scope") }}</p>
+                <div class="row wrap">
+                  <small>AIS 31 · 2011</small
+                  ><button
+                    class="end"
+                    @click="
+                      params.t0 = true;
+                      params.tests = [];
+                    "
+                  >
+                    {{ t("onlyT0") }}
+                  </button>
+                </div>
+                <p
+                  v-if="
+                    params.t0 &&
+                    chosen.some(
+                      (f) =>
+                        (f.generated?.bits ??
+                          f.info?.bits ??
+                          (f.format === 'raw' ? f.size * 8 : Infinity)) <
+                        3145728,
+                    )
+                  "
+                  class="caution"
+                >
+                  {{ t("t0short") }}
+                </p>
+              </div>
+              <small class="block mx-2 mt-3 mb-1">{{ name }}</small>
+            </template>
+            <label class="test" v-for="k in keys(String(f))"
               ><input type="checkbox" v-model="params.tests" :value="k" />{{
                 t(k)
               }}</label

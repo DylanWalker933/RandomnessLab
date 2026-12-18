@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { save } from "@tauri-apps/plugin-dialog";
+import { save, open } from "@tauri-apps/plugin-dialog";
 import { Dices, FolderOutput, RotateCcw } from "lucide-vue-next";
 import { ask, lang, error } from "./api";
 import {
@@ -16,7 +16,30 @@ const emit = defineEmits(["added"]);
 const reference = ref(false),
   kind = ref("system"),
   bits = ref(1000000),
-  seed = ref("");
+  seed = ref(""),
+  count = ref(1),
+  done = ref(0);
+const quantity = computed(() => (reference.value ? 1 : count.value));
+const countOK = computed(
+  () =>
+    Number.isInteger(quantity.value) &&
+    quantity.value >= 1 &&
+    quantity.value <= 1000,
+);
+const size = computed(() => {
+  const bytes = (bits.value % 8 ? bits.value : bits.value / 8) * quantity.value;
+  const power = Math.min(
+    3,
+    Math.floor(Math.log(Math.max(1, bytes)) / Math.log(1024)),
+  );
+  return (
+    (bytes / 1024 ** power).toLocaleString(undefined, {
+      maximumFractionDigits: 2,
+    }) +
+    " " +
+    ["B", "KiB", "MiB", "GiB"][power]
+  );
+});
 const choices = computed(() =>
   generators.value.filter((g) => g.reference === reference.value),
 );
@@ -26,12 +49,14 @@ const spec = computed(() =>
 const ext = computed(() => (bits.value % 8 ? "bits" : "bin"));
 const valid = computed(
   () =>
+    countOK.value &&
     Number.isInteger(bits.value) &&
     bits.value > 0 &&
     bits.value <= spec.value.limit &&
     (spec.value.seed === null || !!seed.value.trim()),
 );
 const latest = ref("");
+watch([kind, bits, seed, quantity], () => (latest.value = ""));
 watch(reference, () => (kind.value = choices.value[0].kind));
 watch(kind, () => {
   seed.value = spec.value.seed ?? "";
@@ -43,21 +68,40 @@ async function create(choose = false) {
   error.value = latest.value = "";
   try {
     const request = { kind: kind.value, bits: bits.value, seed: seed.value };
-    const path = choose
-      ? await save({
-          defaultPath:
-            kind.value.split(":").pop() + "-" + bits.value + "." + ext.value,
-          filters: [{ name: ext.value.toUpperCase(), extensions: [ext.value] }],
-        })
-      : null;
+    done.value = 0;
+    const batch = quantity.value > 1;
+    const path =
+      choose && batch
+        ? await open({ directory: true, multiple: false })
+        : choose
+          ? await save({
+              defaultPath:
+                kind.value.split(":").pop() +
+                "-" +
+                bits.value +
+                "." +
+                ext.value,
+              filters: [
+                { name: ext.value.toUpperCase(), extensions: [ext.value] },
+              ],
+            })
+          : null;
     if (choose && !path) return;
-    const f: Source = await ask("generate", { ...request, path });
-    const index = files.value.findIndex(
-      (x) => x.path.toLowerCase() === f.path.toLowerCase(),
-    );
-    if (index >= 0) files.value.splice(index, 1);
-    files.value.unshift(f);
-    latest.value = f.path;
+    const added: Source[] = batch
+      ? await ask(
+          "generate_batch",
+          { ...request, count: quantity.value, directory: path },
+          (p) => (done.value = p.done),
+        )
+      : [await ask("generate", { ...request, path })];
+    const names = new Set(added.map((f) => f.path.toLowerCase()));
+    files.value = [
+      ...added,
+      ...files.value.filter((f) => !names.has(f.path.toLowerCase())),
+    ];
+    latest.value = batch
+      ? added[0].path.slice(0, -added[0].name.length)
+      : added[0].path;
     emit("added");
   } finally {
     generating.value = false;
@@ -76,9 +120,9 @@ async function create(choose = false) {
           {{ t(fixed ? "reference" : "generators") }}
         </button>
       </div>
-      <small class="end"
-        >{{ reference ? "NIST STS 2.1.2" : "Python" }} · MSB</small
-      >
+      <small class="end">{{
+        reference ? "NIST STS 2.1.2" : t("localFile")
+      }}</small>
     </div>
     <div class="fields">
       <label
@@ -90,7 +134,7 @@ async function create(choose = false) {
         </select>
       </label>
       <label
-        >{{ t("length")
+        >{{ t("perFile")
         }}<input
           v-model.number="bits"
           type="number"
@@ -98,28 +142,19 @@ async function create(choose = false) {
           :max="spec.limit"
           step="1"
       /></label>
-      <div v-if="spec.seed !== null">
-        <label for="lab-seed">{{ t("seed") }}</label>
-        <div class="row">
-          <input
-            id="lab-seed"
-            v-model="seed"
-            maxlength="80"
-            class="grow"
-            :placeholder="spec.seed"
-          />
-          <button
-            :title="t('preset')"
-            :aria-label="t('preset')"
-            @click="seed = spec.seed ?? ''"
-          >
-            <RotateCcw :size="16" />
-          </button>
-        </div>
-      </div>
-      <div v-else class="muted">
-        {{ t("limit") }}<b>{{ spec.limit.toLocaleString() }} bit</b>
-      </div>
+      <label v-if="!reference"
+        >{{ t("fileCount")
+        }}<input
+          id="file-count"
+          type="number"
+          min="1"
+          max="1000"
+          step="1"
+          v-model.number="count"
+      /></label>
+      <label v-else
+        >{{ t("limit") }}<b>{{ spec.limit.toLocaleString() }} bit</b></label
+      >
     </div>
     <div class="row wrap presets">
       <button
@@ -135,14 +170,40 @@ async function create(choose = false) {
       >
         {{ t("all") }}
       </button>
-      <small v-if="spec.seed !== null"
+      <small v-if="!reference"
         >{{ t("limit") }} · {{ spec.limit.toLocaleString() }} bit</small
       >
-      <b class="end" v-if="valid"
-        >{{ (bits % 8 ? bits : bits / 8).toLocaleString() }} B · .{{ ext }}</b
-      >
     </div>
-    <p>{{ t(reference ? "fixedHelp" : spec.seed ? "seedHelp" : "genHelp") }}</p>
+    <div class="row mt-3 seed" v-if="spec.seed !== null">
+      <label for="lab-seed">{{ t("seed") }}</label>
+      <div class="row grow">
+        <input
+          id="lab-seed"
+          v-model="seed"
+          maxlength="80"
+          class="grow"
+          :placeholder="spec.seed"
+        />
+        <button
+          :title="t('preset')"
+          :aria-label="t('preset')"
+          @click="seed = spec.seed ?? ''"
+        >
+          <RotateCcw :size="16" />
+        </button>
+      </div>
+    </div>
+    <p v-if="!countOK" class="caution">{{ t("rangeError") }}</p>
+    <p
+      v-else-if="!Number.isInteger(bits) || bits < 1 || bits > spec.limit"
+      class="caution"
+    >
+      1 – {{ spec.limit.toLocaleString() }} bit
+    </p>
+    <p v-if="reference || spec.seed">
+      {{ spec.seed && quantity > 1 ? t("batchHelp") : "" }}
+      {{ t(reference ? "fixedHelp" : spec.seed ? "seedHelp" : "genHelp") }}
+    </p>
     <p v-if="params.t0 && bits < 3145728" class="caution">{{ t("t0short") }}</p>
     <p
       v-if="params.tests.length && !params.keep_tail && bits < params.length"
@@ -151,13 +212,19 @@ async function create(choose = false) {
       {{ t("short") }}
     </p>
     <div class="row wrap">
-      <small>{{ t("localFile") }}</small>
+      <b v-if="valid" class="total"
+        >{{ quantity }} × {{ bits.toLocaleString() }} bit · .{{ ext }} ·
+        {{ t("totalBytes") }} {{ size }}</b
+      >
       <button class="end" :disabled="!valid" @click="create(true)">
         <FolderOutput :size="16" />{{ t("saveAs") }}
       </button>
       <button class="primary" :disabled="!valid" @click="create()">
         <Dices :size="16" />{{ t(generating ? "genBusy" : "genAdd") }}
       </button>
+    </div>
+    <div v-if="generating && quantity > 1" class="mt-3">
+      {{ done }} / {{ quantity }}<progress :max="quantity" :value="done" />
     </div>
     <p v-if="latest" role="status">✓ {{ latest }}</p>
   </fieldset>
@@ -173,7 +240,7 @@ async function create(choose = false) {
 }
 .fields {
   display: grid;
-  grid-template-columns: 1.2fr 0.8fr 1.1fr;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 0.7fr);
   gap: 16px;
   margin: 16px 0 10px;
 }
@@ -215,6 +282,17 @@ async function create(choose = false) {
 .presets button[aria-pressed="true"] {
   color: var(--blue);
   background: #d6e7ff;
+}
+.presets {
+  margin-bottom: 16px;
+  gap: 6px;
+}
+.total {
+  color: #215391;
+}
+.seed .row {
+  min-width: 0;
+  max-width: 480px;
 }
 .caution {
   color: #995625;

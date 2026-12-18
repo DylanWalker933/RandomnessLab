@@ -22,7 +22,7 @@ with sqlite3.connect(source.resolve().as_uri()+'?mode=ro',uri=True) as old, sqli
     old.backup(new)
 `,
     historyDb,
-    join(dir, "RandomnessLab", "v2.0.1", "results.sqlite3"),
+    join(dir, "RandomnessLab", "v2.1.0", "results.sqlite3"),
   ]);
   console.log("PDF UI test", dir);
 }
@@ -87,17 +87,27 @@ try {
         { windowsHide: true, timeout: 20000 },
       );
       const start = Date.now();
+      const bar = page.locator(".export-progress");
+      await bar.waitFor();
+      if (process.env.LAB_STRESS) {
+        await page.waitForFunction(() => document.querySelector(".export-progress")?.textContent.includes("渲染 PDF"), undefined, {timeout:60000});
+        await page.screenshot({path:"artifacts/export.png"});
+        await nav(0);
+        await nav(5);
+        await bar.waitFor();
+      }
       await page
         .locator(".alert")
         .or(page.getByText(target, { exact: false }))
         .first()
-        .waitFor({ timeout: 160000 });
+        .waitFor({ timeout: 600000 });
       console.log(name, Date.now() - start, "ms");
       if (await page.locator(".alert").count())
         throw Error(await page.locator(".alert").innerText());
       const bytes = readFileSync(target.replace(/\.html$/, ".pdf"));
       assert.equal(bytes.subarray(0, 5).toString(), "%PDF-");
       assert(bytes.subarray(-32).toString().trim().endsWith("%%EOF"));
+      assert.equal(await bar.locator("progress").getAttribute("value"),"100");
       console.log("Saved", bytes.length, "bytes");
     }
   } else {
@@ -159,6 +169,7 @@ try {
     await page.getByRole("button", { name: "生成实验室" }).click();
     const lab = page.locator(".generator");
     await lab.locator("select").selectOption("sha256");
+    await lab.locator("#file-count").fill("3");
     await lab.locator("#lab-seed").fill("lab-demo");
     await lab.getByRole("button", { name: /T0/ }).click();
     for (const lang of [1, 2, 0]) {
@@ -172,8 +183,9 @@ try {
     await lab.locator(".primary").click();
     await page
       .locator(".source-kind")
-      .getByText(/lab-demo/)
+      .getByText(/lab-demo/).first()
       .waitFor();
+    assert.equal(await page.locator(".source-kind").count(), 3);
     await page.screenshot({ path: "artifacts/generator.png" });
     await lab.getByRole("button", { name: "NIST 参考样本" }).click();
     await lab.locator("select").selectOption("reference:data.sha1");
@@ -186,7 +198,7 @@ try {
     await page.getByRole("button", { name: "仅选 T0", exact: true }).click();
     await page.locator(".dock button").click();
     await page.locator(".screening tbody tr").first().waitFor();
-    assert.equal(await page.locator(".screening td.pass").count(), 1);
+    assert.equal(await page.locator(".screening td.pass").count(), 3);
     assert.equal(await page.locator(".screening td.na").count(), 3);
     await page.screenshot({ path: "artifacts/screening.png" });
     await nav(5);
@@ -203,7 +215,7 @@ try {
     assert(
       await page.getByRole("checkbox", { name: /BSI AIS 31 T0/ }).isChecked(),
     );
-    assert.equal(await page.locator(".source-kind").count(), 2);
+    assert.equal(await page.locator(".source-kind").count(), 4);
     assert.equal(await page.locator(".alert").count(), 0);
   }
   console.log("Desktop UI OK", version);

@@ -56,6 +56,28 @@
   font-weight: 600;
   margin-bottom: 6px;
 }
+.t0-card {
+  background: #f3f9fa;
+  padding: 11px 10px;
+  color: #155f68;
+  font-size: 13px;
+  border-radius: 9px;
+  border: 1px solid #d0e7e9;
+}
+.t0-card.active {
+  background: #e9f8f5;
+  border-color: #68b8ac;
+}
+.t0-card p {
+  font-size: 12px;
+  margin: 6px 0;
+}
+.t0-card button {
+  color: #116962;
+  border-color: #b6d9d6;
+  font-size: 12px;
+  padding: 4px 10px;
+}
 .test {
   padding: 5px 9px;
   font-size: 13px;
