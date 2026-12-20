@@ -1,84 +1,73 @@
 <p align="center">
-  <img src="assets/icon.png" width="128" alt="RandomnessLab icon">
+  <img src="assets/icon.png" width="96" alt="RandomnessLab">
 </p>
 
 <h1 align="center">RandomnessLab</h1>
 
 <p align="center">
   <strong>随机数随机性检测平台 · Windows x64</strong><br>
-  面向随机数发生器研究、测试与报告的离线桌面工具
+  在本机生成或导入比特序列，比较多个数据集，导出中文、英语和法语报告。
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-v2.1.0-087d6d?style=flat-square">
+  <a href="https://github.com/DylanWalker933/RandomnessLab/releases/tag/v2.1.1"><img alt="v2.1.1" src="https://img.shields.io/badge/version-v2.1.1-087d6d?style=flat-square"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/platform-Windows%20x64-214b62?style=flat-square">
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white">
-  <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-2f9e73?style=flat-square">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&amp;logo=python&amp;logoColor=white">
+  <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-2f9e73?style=flat-square">
 </p>
 
----
+<p align="center">
+  <a href="https://github.com/DylanWalker933/RandomnessLab/releases/download/v2.1.1/RandomnessLab_2.1.1_x64-setup.exe"><strong>下载安装版 · EXE</strong></a>
+  &nbsp; · &nbsp;
+  <a href="https://github.com/DylanWalker933/RandomnessLab/releases/download/v2.1.1/RandomnessLab-v2.1.1.zip"><strong>下载便携版 · ZIP</strong></a>
+  &nbsp; · &nbsp;
+  <a href="https://github.com/DylanWalker933/RandomnessLab/releases/tag/v2.1.1">版本说明与 SHA-256</a>
+</p>
 
-## 目录
+安装版按向导操作即可。便携版请**完整解压**，保留同级 `engine` 文件夹，双击 `RandomnessLab.exe`。两个版本均包含 Python 引擎，需要 WebView2 运行时；导出 PDF 还需本机安装 Edge 或 Chrome。
 
-- [项目简介](#项目简介)
-- [核心能力](#核心能力)
-- [生成实验室](#生成实验室)
-- [检测标准](#检测标准)
-- [界面与国际化](#界面与国际化)
-- [多语种报告](#多语种报告)
-- [快速使用](#快速使用)
-- [输入格式](#输入格式)
-- [批量运行](#批量运行)
-- [从源码构建](#从源码构建)
-- [项目结构](#项目结构)
-- [数据、哈希与缓存](#数据哈希与缓存)
-- [测试与验证](#测试与验证)
-- [已知边界](#已知边界)
-- [参考资料](#参考资料)
+[快速使用](#快速使用) · [生成实验室](#生成实验室) · [检测标准](#检测标准) · [报告导出](#多语种报告) · [命令行](#批量运行) · [源码构建](#从源码构建) · [测试与验证](#测试与验证)
 
-## 项目简介
+## 快速使用
 
-RandomnessLab 是一个运行在 Windows x64 上的离线随机性检测工具。程序将输入文件按固定比特长度切分为独立样本，并行执行 NIST、国密和 BSI 检测项，并提供交互式结果浏览、HTML 报告、Word 摘要与逐样本 CSV 明细。
+没有样本文件也能开始。下面的例子会生成三份数据，分别检查每份文件中是否出现重复的 48 位块。
 
-平台面向实验分析和可追溯复现：输入文件、样本哈希、检测参数、实现版本与最终判定均会进入报告和缓存体系。
+1. 打开 **工作台 → 生成实验室**，选择「系统随机源」。点击 **T0 · 3,145,728**，将「文件数量」设为 **3**。
+2. 点击「生成并加入数据集」。三份文件会自动选中，每份为 384 KiB。
+3. 进入「随机性检测」，在 **BSI AIS 20/31** 栏顶部点击「仅选 T0」，再点「开始检测」。
+4. 在「结果分析」查看每个文件的重复块数和判定。打开「报告中心」，选择所需的数据集、语言和输出格式。
 
-```mermaid
-flowchart LR
-    A[导入文件或生成数据集] --> B[格式解析与快照]
-    B --> T[可选的文件级 T0 预检]
-    T --> G
-    B --> C[固定长度切分]
-    C --> D[并行检测引擎]
-    D --> E[NIST / GM/T / BSI]
-    E --> F[SQLite 结果缓存]
-    F --> G[界面汇总与明细]
-    F --> H[HTML 报告]
-    F --> I[Word + CSV]
-```
+![生成实验室：系统随机源，每份 3,145,728 位，共 3 份](assets/generator-v2.1.1.png)
+
+如果已有数据，可直接把文件或文件夹拖入窗口，按需要选择检测项。逐样本检测默认每段 1,000,000 位，可先试跑前 10 个样本。T0 则对每个文件只执行一次，**不会把几个短文件拼成一个长文件**。
+
+<details>
+<summary>English / Français · Quick start / Démarrage rapide</summary>
+
+**English** — Run the Windows x64 installer, or extract the entire ZIP and keep `engine` beside `RandomnessLab.exe`. Select English at the top left. In **Generator lab**, choose **System randomness**, select the T0 length and set **Files** to 3. Generate the files, then choose **Testing → Select T0 only**. Pick report languages independently in **Reports**.
+
+**Français** — Lancez le programme d’installation Windows x64 ou décompressez le ZIP en entier. Gardez `engine` à côté de `RandomnessLab.exe`. Sélectionnez Français en haut à gauche. Dans **Génération**, choisissez **Source système**, la longueur T0 et 3 fichiers. Générez-les, puis choisissez **Tests → Sélectionner T0 seul**. Dans **Rapports**, choisissez les langues indépendamment de celle de l’interface.
+
+</details>
 
 ## 核心能力
 
-v2 使用 Tauri 2 桌面窗口和 Vue 3 界面。Rust 启动本地 Python 引擎，原始数据在本机处理。工作台显示历史任务和样本数。数据集管理支持拖放、命名、分组、备注、比特比例及文件头预览。结果分析提供 P 值分布、逐项通过率、散点、数据集对比和热力图。历史记录支持筛选、对比批次、复用配置和重新出报告。
+RandomnessLab 在本机运行，提供 **33 项逐样本检测和 1 项文件级 T0 预检**。可按样本并行检测、暂停或继续，也可以在历史记录中对比批次、复用参数，或为同一次检测重新导出报告。
 
-散点图显示前 4,000 个有效 P 值，热力图显示前 100 个样本。表格和报告保留完整结果。子项通过率按可判定的指标计算，每个指标各计一次。批量判定另按标准计算。
-
-| 能力 | 说明 |
+| 工作环节 | v2.1.1 中的操作 |
 | --- | --- |
-| 三套检测体系 | NIST SP 800-22、GM/T 0005—2012、BSI AIS 20/31 v2.35 草案，共 33 项。 |
-| 并行执行 | 按样本调度多个工作进程，支持暂停、继续、结束并保留已完成结果。 |
-| 可追溯输入 | 记录原始文件 SHA-256、样本 SHA-256、位偏移、有效位长和切分参数。 |
-| 结果缓存 | 缓存绑定样本哈希、位长、检测项和实现版本，可在后续运行中复用。 |
-| 三语界面 | 中文、English、Français 全局切换，按钮、检测项、状态和提示同步更新。 |
-| 多语种报告 | 导出时可独立选择一个、两个或全部三个语种。 |
-| 数据集分节 | 多个输入文件分别展示来源、批量结果和逐样本明细。 |
-| 报告中心 | 支持封面、数据集筛选、摘要预览和独立 CSV。HTML 提供导览栏，PDF 隐藏导览，Word 按语种分页。 |
-| 离线运行 | 需要 WebView2 运行时。便携包包含 Python 和统计库。生成 PDF 还需 Edge 或 Chrome。 |
+| 准备数据 | 导入文件或文件夹、检查比特占比与文件头，或用四种生成源批量创建文件。另有六组 NIST 固定参考样本。 |
+| 选择检测 | 在 NIST、GM/T、BSI 三列中勾选项目。BSI 栏顶部的 T0 可以单独执行或与逐样本检测一起执行。 |
+| 对比结果 | 查看 P 值分布、散点、热力图及各数据集的子项通过率。单击热力图可查看样本明细。 |
+| 导出报告 | 选择数据集、语言和格式。进度条显示当前阶段、耗时和 PDF 分段数；长报告自动合并为一份 PDF。 |
+
+![结果分析：对比两个演示数据集的 P 值分布和子项通过率](assets/analysis-v2.1.1.png)
+
+散点图显示前 4,000 个有效 P 值，热力图显示前 100 个样本。完整明细可在表格中翻页查看或导出。子项通过率只统计可判定的指标，不等于批量判定。
 
 ## 生成实验室
 
-从工作台、数据集管理或随机性检测页打开「生成实验室」。选定来源和比特数后，点击「生成并加入数据集」即可在当前版本的数据目录中创建文件并自动勾选。也可用「选择保存位置」另存为新文件。字节对齐时保存为高位优先的 `.bin`，其他长度保存为精确位数的 `.bits` 文本。移出列表只解除关联。
-
-v2.1.1 支持一次生成 1 至 1,000 个文件。填写「文件数量」后，界面会显示预计总占用空间，批量文件会放在同一个带批次编号的目录中。每个文件使用可追溯的派生种子，第一份使用界面中填写的种子。
+选择数据来源、每个文件的位数与文件数量，界面会显示预计占用空间。四种生成源均支持一次生成 **1–1,000 个文件**。选「生成并加入数据集」会自动保存；选「选择保存位置」可指定单个文件或批量输出目录。批量生成会创建独立子目录，文件按 `0001`、`0002` 等顺序编号。
 
 | 来源 | 参数与用途 |
 | --- | --- |
@@ -88,13 +77,18 @@ v2.1.1 支持一次生成 1 至 1,000 个文件。填写「文件数量」后，
 | NIST STS 2.1.2 SHA-1 | 默认采用 STS 源码中的 XKEY，接受 40 个十六进制字符。 |
 | NIST 固定参考样本 | π、e、√2、√3、data.sha1、data.bad_rng。仅截取指定前缀，不循环填充。复核附录示例时取前 1,000,000 位。 |
 
-两种 STS 生成器用于复现实验。固定样本不会提供新熵，`data.sha1` 和默认 SHA-1 生成器是两个独立数据源。系统源和计数器单次最多 1 亿位，STS 生成器最多 2,000 万位。界面显示各参考样本的实际长度上限。
+- **系统随机源**每份文件独立取样，没有可复用种子。需要复测时请保留原文件。
+- **有种子的生成器**首份使用输入值，后续各份自动派生种子。历史和报告会记录实际种子，请勿填写敏感信息。
+- **固定参考样本**每次只提取一份，不产生新熵。`data.sha1` 与 STS SHA-1 生成器是不同来源。参见[参考数据说明](rnglab/data/nist/README.txt)。
+- 系统源与计数器每份最多 1 亿位，STS 生成器每份最多 2,000 万位。整字节保存为高位优先的 `.bin`，其余保存为精确位数的 `.bits` 文本。
 
-实验种子会随来源写入本地历史和报告，请只用公开测试值。检测时重新校验文件 SHA-256 和有效位数，若被外部改写，请移出后重新导入。手动重新导入的文件按普通导入记录。直接复用历史任务可保留原生成参数。
+程序在检测前检查生成文件的 SHA-256 和有效位数。复用历史任务可保留原生成参数；手动重新导入则按普通输入文件记录。
 
 ## 检测标准
 
-勾选 **BSI AIS 31 T0 不相交性预检（2011）** 可在逐样本检测前对每份文件独立筛查。点「仅选 T0」可清空逐样本选项，再点「开始检测」。按连续比特流读取前 3,145,728 位，分为 65,536 个互不重叠的 48 位块。重复块数等于块数减去不同块数，有重复则未通过，长度不足则不可判定。每份文件从头独立计算，试跑、切分长度和丢弃尾段均不影响预检。
+**BSI AIS 31 T0 不相交性检验（2011）** 检查重复数据块；**单比特频数**检查 0 和 1 的数量是否均衡。二者不能互相替代。
+
+T0 取每个文件的前 3,145,728 位，分为 65,536 个互不重叠的 48 位块。无重复则通过，发现重复则未通过，长度不足则不可判定。试跑、切分长度和尾段设置均不影响 T0。联合运行时，逐样本检测仍从每份文件开头切分。
 
 此项对应 Killmann 与 Schindler 于 2011 年 9 月 18 日发布的 AIS 20/31 技术附件 v2.0 第 189、208–209 段中的 T0，按单比特输入处理。仅覆盖 Procedure A 的第一步，不含完整复测及认证流程。T0 不会阻断其他检测，其结果在分析和报告中独立列出。以下为原有 33 项逐样本检测。
 
@@ -106,65 +100,19 @@ v2.1.1 支持一次生成 1 至 1,000 个文件。填写「文件数量」后，
 
 > BSI 草案 §4.6.3 的 T_IRN(2) 列出了互相不一致的频数常数。本实现按通用扑克公式 (4.185) 对 5,000 个四比特组使用期望频数 312.5，采用该条所列阈值 `[1.03, 57.4]`。
 
-## 界面与国际化
-
-- 页面顶部为统一导航区：语言选择居左、平台名称居中、版本号居右。
-- 全局语言可在 **中文 / English / Français** 之间即时切换。
-- 检测项名称、页签、按钮、状态、校验提示和结果表头均使用当前界面语言。
-- 三个标准分栏排列，长标签可以自动换行。
-- 所有检测项和报告语种使用标准“✓”复选框。
-
 ## 多语种报告
 
-在报告中心可独立勾选语种。只选择部分数据集时将重新计算汇总和判定。支持以下组合。
+界面左上角可切换中文、English、Français。报告语言单独勾选，支持单语、任意双语和三语。只选部分数据集时，程序按所选数据重新计算汇总。预览 HTML 摘要时不显示逐样本明细。
 
-- 中文单语种报告
-- English 单语种报告
-- Rapport en français 单语种报告
-- 任意两个语种组成的双语种报告
-- 中文、英文、法文三语种完整报告
+| 格式 | 输出内容 |
+| --- | --- |
+| HTML | 左侧导览可按语言、章节和数据集跳转。多文件分别成节，未通过的行以浅色标记。 |
+| PDF | 纵向 A4，隐藏导览栏。长报告按完整表格行分段渲染，再按顺序合并并校验。 |
+| HTML + PDF | 同一次导出生成同名的网页和打印版。 |
+| Word | 纵向 A4 摘要，按语种分页。勾选「逐样本结果」时同时输出 CSV 明细。 |
+| CSV | 单独导出明细，多语时每种语言一份，如 `report.zh.csv`、`report.en.csv`、`report.fr.csv`。 |
 
-### HTML
-
-HTML 报告采用左侧固定导览栏与右侧内容卡片布局：
-
-- 显示软件版本、生成时间、文件数、样本数、检测项数、运行模式和状态。
-- 提供中文、English、Français 跳转按钮。
-- 按语种列出运行信息、数据来源、检测配置、批量结果与逐样本明细入口。
-- 多个输入文件分别成节，左侧导览可直接跳转到 D1、D2 等数据集。
-- 表格使用独立横向滚动、固定表头和隔行底色，避免宽表撑乱页面。
-- 未通过检测使用低饱和度底色和细微侧边标记，便于观察但不会过度抢眼。
-- 打印时会自动隐藏导览栏并切换为纵向 A4 排版。
-
-### PDF
-
-HTML 和 PDF 使用同一套报告内容和样式。导出时可选择：
-
-- HTML 报告
-- PDF 报告
-- HTML + PDF 报告
-- Word 摘要 + CSV
-
-PDF 与 Word 页面统一设置为 **纵向 A4 210 × 297 mm**。
-大批量 PDF 会按完整表格行分段渲染，再自动合并并校验。报告中心会显示整理内容、PDF 分段渲染和合并校验的进度。
-
-### Word 与 CSV
-
-- 多语种 Word 报告按语种自动分页分节。
-- 每个已选语种生成一份独立明细 CSV，例如 `report.zh.csv`、`report.en.csv`、`report.fr.csv`。
-
-## 快速使用
-
-1. 完整解压 Windows x64 便携 ZIP，保留同级 `engine` 目录，双击 `RandomnessLab.exe`。也可以运行安装程序。
-2. 在页面顶部选择界面语言。
-3. 导入一个或多个样本文件，或在「生成实验室」创建数据集。
-4. 在“随机性检测”中勾选 NIST、国密和 BSI 检测项。
-5. 设置每段比特数和并行进程数，点击“开始检测”。可勾选“仅试跑前 10 个样本”快速验证流程。
-6. 查看“批量汇总”和“逐样本明细”。
-7. 点击“导出报告”，选择数据集和语种，再选择 HTML、PDF、HTML + PDF、Word 或 CSV。
-
-> [!TIP]
-> 首次启动后等待“引擎就绪”。重复检测同样数据时，程序会优先复用已提交的缓存结果。
+**导出大量数据时**，进度条会显示整理内容、渲染分段、合并校验和保存等阶段。可以切换页面后再回到报告中心查看。只需结论时可取消勾选「逐样本结果」，需要进一步分析时可单独导出 CSV。
 
 ## 输入格式
 
@@ -180,14 +128,15 @@ PDF 与 Word 页面统一设置为 **纵向 A4 210 × 297 mm**。
 ## 批量运行
 
 ```powershell
-Start-Process -FilePath .\RandomnessLab.exe -Wait -ArgumentList `
-  '--batch input.bin --standard all --languages zh,en,fr --output report.html'
+Start-Process -FilePath .\RandomnessLab.exe -Wait -WindowStyle Hidden -ArgumentList `
+  '--batch input.bin --standard all --t0 --languages zh,en,fr --output report.html'
 ```
 
-常用参数：
+上例在便携版目录中运行，对 `input.bin` 执行 33 项逐样本检测并附加 T0，输出三语 HTML。仅需文件预检时使用 `--standard t0`。
 
 | 参数 | 说明 |
 | --- | --- |
+| `--format auto` | 可选 `auto`、`raw`、`bits`、`hex`。 |
 | `--standard nist` | 仅执行 NIST。可选 `gm`、`bsi`、`all`（33 项）或 `t0`（仅文件预检）。 |
 | `--t0` | 为所选逐样本检测附加文件级 T0，CSV 每份文件单独增加一条预检结果。 |
 | `--languages zh,en,fr` | 指定一个或多个报告语种。 |
@@ -195,7 +144,7 @@ Start-Process -FilePath .\RandomnessLab.exe -Wait -ArgumentList `
 | `--bits 1000000` | 设置每段比特数。 |
 | `--workers 4` | 设置并行进程数。 |
 | `--keep-tail` | 保留不足一段的尾部。 |
-| `--output report.html` | 输出 HTML、PDF 或 DOCX。 |
+| `--output report.html` | 可根据 `.html`、`.pdf`、`.docx` 或 `.csv` 扩展名自动选择格式。 |
 | `--report-format html` | 可选 `html`、`pdf`、`html_pdf`、`csv` 或 `docx`。 |
 
 ## 从源码构建
@@ -225,7 +174,7 @@ npm.cmd ci
 | `rnglab/gm.py` | GM/T 0005—2012 检测实现。 |
 | `rnglab/bsi.py` | AIS 31 T0 和 BSI AIS 20/31 草案检测。 |
 | `rnglab/generate.py` | Python 生成器和 STS 离线参考样本读取。 |
-| `rnglab/report.py` | HTML、Word 和 CSV 报告渲染。 |
+| `rnglab/report.py` | HTML、PDF、Word 和 CSV 报告渲染与分段合并。 |
 | `rnglab/i18n.py` | 三语界面文案。 |
 | `tests/` | 输入、算法、缓存和三语报告测试。 |
 | `assets/` | 程序图标与界面资源。 |
@@ -237,12 +186,12 @@ npm.cmd ci
 - 缓存键包含实现版本、样本哈希、位长和检测项。
 - 暂停在样本粒度生效；已经提交的结果会保留，重新运行时可复用。
 - 运行数据按版本保存在 `%LOCALAPPDATA%\RandomnessLab\v<版本>\results.sqlite3`。数据集列表和备注保存在本机 WebView2 数据中，移出列表不会删除原文件。
-- v2.1.0 首次建库时依次查找 v2.0.2、v2.0.1、v2.0.0，只读复制首个已有数据库中的已结束任务和样本。各版本的后续记录独立保存。生成文件默认在本版数据库旁的 `generated` 子目录。
+- v2.1.1 首次建库时依次查找 v2.1.0、v2.0.2、v2.0.1、v2.0.0，只读复制首个已有数据库中的已结束任务和样本。各版本的后续记录独立保存。生成文件默认在本版数据库旁的 `generated` 子目录。
 
 ## 测试与验证
 
 ```powershell
-python -m unittest discover -v
+.\.venv\Scripts\python.exe -m unittest discover -v
 ```
 
 当前测试覆盖：
@@ -256,7 +205,9 @@ python -m unittest discover -v
 - 多数据集分节与未通过项标记。
 - 程序图标资源完整性。
 
-额外验证：
+v2.1.1 实测：22 项单元测试通过。使用两个数据集、2,200 个样本、每个样本 3 项检测，分别导出 PDF 和 HTML + PDF。两次均生成 1,828 页纵向 A4 的三语 PDF，每种语言各有 6,600 条明细，按样本编号核对无缺失或多余记录。
+
+其他验证：
 
 - 与 NIST STS 2.1.2 对首 1,000,000 比特执行全部检测；15 项共 188 个 P 值的最大绝对差为 `4.81601e-7`。
 - v2 和 v1.1.2 在 5 组百万比特样本、33 个检测项上的 1,057 条指标及批量汇总一致。对照工具位于 `tools/compare_versions.py`。
@@ -268,7 +219,7 @@ python -m unittest discover -v
 - BSI 项属于离线实验评估，不等同于设备认证结论。
 - 批量通过判定依赖样本数量、样本长度和标准规定的统计前提。
 - 统计“通过”仅表示当前检验未拒绝相应假设，不代表随机源在所有场景下安全。
-- 报告包含输入路径和哈希。对外转发前应按需检查路径等环境信息。
+- 报告包含输入路径、哈希及适用的实验种子。对外转发前请检查这些信息。
 
 ## 参考资料
 
